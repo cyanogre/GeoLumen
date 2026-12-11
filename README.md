@@ -1,6 +1,18 @@
 # VeriCasa
 
-Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.3.0 abre València y permite buscar direcciones o situar un punto por coordenadas. El proyecto vive en GeoLumen.
+Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.4.0 empieza preguntando la provincia y el municipio, usa solo las fuentes oficiales que existen allí (nacionales y, en la Comunitat Valenciana, las del ICV y la Generalitat), redacta conclusiones a partir de los datos y exporta un informe en PDF con los datos que elijas. El proyecto vive en GeoLumen.
+
+## Novedades de 0.4.0
+
+- **Ámbito al empezar.** Eliges provincia y municipio (CartoCiudad, código INE). Las búsquedas se filtran a ese municipio, el mapa se centra en su límite y la app enseña qué fuentes existen allí. Se puede explorar sin filtro y cambiarlo desde el chip de la cabecera.
+- **Fuentes autonómicas.** Comunitat Valenciana: clasificación y zona del planeamiento (ICV `0702_Planeamiento`), PATRICOVA (peligrosidad de inundación, texto literal), incendios forestales registrados (ICV) y terreno forestal LOTUP DA7, consultados en el punto; ZIF 500 m como capa de mapa (el servicio no admite consulta puntual). Las demás comunidades enlazan su visor oficial; País Vasco y Navarra, además, su catastro foral.
+- **Si algo falla, no se nota ni se inventa.** Cada dato que no responde queda como «Consúltalo en el visor oficial» con el enlace al visor del organismo y nivel «Sin dato». Nunca se rellena con un valor supuesto.
+- **Sismicidad y ruido ampliados** con el módulo `entorno.js`: intensidad a 475 años, PGA y aceleración básica NCSE-02 en una sola consulta; isófonas Ln y Lden por separado (aglomeración, carretera, ferrocarril y aeropuerto).
+- **Conclusiones automáticas.** Reglas prudentes que redactan qué conviene revisar (inundación, año frente a NBE-CT-79 y CTE, sismicidad, radón, ruido, plan antiguo, servicios a pie, esfuerzo económico) citando la fuente. Nunca afirman ausencia de riesgo.
+- **Filtro del informe.** Preajustes (Todo, Esencial, Solo oficiales, Ninguno), secciones, niveles y dato a dato; título y notas propias.
+- **PDF con formato de documento técnico.** Portada con axonometría de la parcela y la edificación del Catastro (altura estimada por plantas) que señala la finca y su referencia, cifras clave y cajetín. Memoria numerada (objeto, síntesis, conclusiones, memoria descriptiva por secciones), plano a escala, avisos, relación de datos verificados, fuentes y limitaciones. Sin geometría catastral la portada usa una ilustración genérica rotulada como tal. Se guarda con el selector de documentos de Android o se comparte.
+- **OpenStreetMap.** Overpass fallaba por tiempo de espera (15 s, un intento) y porque los espejos devuelven páginas de error HTML con código 200. Ahora se prueban tres servidores con 30 s, se descarta lo que no sea JSON, la consulta es más ligera y la app reintenta una vez.
+- **Marca VeriCasa** e interfaz oscura con efecto de escaneo mientras cargan las consultas.
 
 ## Verificación de los datos
 
@@ -27,14 +39,14 @@ Los **cruces entre fuentes** generan avisos. Hay conflicto si CartoCiudad y el C
 
 ## Secciones
 
-- **Resumen:** recuento por nivel, avisos, datos clave y estado de cada fuente.
+- **Resumen:** recuento por nivel, conclusiones redactadas, avisos, tarjetas por sección, fuentes de la zona y estado de cada fuente.
 - **Inmueble:** referencia, dirección, uso, superficie construida, año, antigüedad, coeficiente, construcciones y tipo de finca (Catastro DNPRC, sin titulares). Lista de inmuebles de la parcela para elegir el tuyo. Parcela, huella, vista 3D y sol por fachada.
-- **Riesgos:** consulta exacta en el punto de T10–T500, ZFP y costa en el SNCZI, con cauce, estudio, hipótesis y fecha de aprobación. Peligrosidad sísmica del IGN y radón del CSN (vía SIU). Ruido, incendio y deslizamientos aparecen como «sin dato».
+- **Riesgos:** consulta exacta en el punto de T10–T500, ZFP y costa en el SNCZI, con cauce, estudio, hipótesis y fecha de aprobación. Peligrosidad sísmica del IGN (intensidad, PGA, NCSE-02), radón del CSN (vía SIU) y ruido Ln y Lden por separado. En la Comunitat Valenciana, PATRICOVA, incendios y LOTUP. Deslizamientos aparecen como «sin dato».
 - **Entorno:** sanidad, educación, compras, servicios y zonas verdes de OSM, con distancia, minutos a pie estimados y recuento a 500 m y 1 km. Se muestran sobre el mapa.
 - **Conectividad:** transporte público (OSM). La cobertura de fibra y móvil se declara sin fuente abierta.
 - **Urbanismo:** municipio, figura de planeamiento vigente y su año, con enlace al registro autonómico. Clase de suelo y ámbitos (SIU). Aviso de que licencias y cargas se consultan en el ayuntamiento.
 - **Economía:** precio, superficie (catastral por defecto) y comunidad detectada por provincia. ITP o IVA + AJD, gastos, préstamo, cuota (sistema francés), intereses y esfuerzo sobre ingresos, con avisos. Todo es supuesto o cálculo, y se guarda solo en el dispositivo.
-- **Informe:** eliges las categorías y se genera un informe con niveles, avisos y fuentes. Se puede guardar en PDF o imprimir con el sistema de impresión de Android, o compartir como texto.
+- **Informe:** filtras por preajuste, sección, nivel y dato. Se exporta como PDF propio (guardar o compartir), se imprime con el sistema de Android o se comparte como texto.
 
 ## Qué funciona
 
@@ -55,7 +67,7 @@ El visor compone imágenes WMS en EPSG:3857 y dibuja las geometrías del Catastr
 
 Interfaz empaquetada en WebView, escrita en HTML, CSS y JavaScript, con una actividad Java que sirve los recursos internos y consulta CartoCiudad por HTTPS. La app no carga páginas de terceros ni depende de Casa × Truth. Requiere Android 8 o posterior, WebView actualizado e internet para consultar mapas y direcciones.
 
-Abre la raíz en Android Studio con SDK 36, JDK 17 y Gradle 8.11.1. También se puede compilar en un entorno con esas herramientas mediante `gradle :app:assembleDebug`. El resultado queda en `app/build/outputs/apk/debug/app-debug.apk`. Para ejecutar las pruebas de geometría, Catastro y sol con Node 20 o posterior usa `node --test tests/*.cjs`. La prueba de interfaz en Chromium con respuestas sintéticas se ejecuta con `node tests/ui/e2e.cjs` (requiere Playwright); acepta una carpeta como argumento para guardar capturas.
+Abre la raíz en Android Studio con SDK 36, JDK 17 y Gradle 8.14. También se puede compilar en un entorno con esas herramientas mediante `gradle :app:assembleDebug`. El resultado queda en `app/build/outputs/apk/debug/app-debug.apk`. Para ejecutar las pruebas de geometría, Catastro y sol con Node 20 o posterior usa `node --test tests/*.cjs`. La prueba de interfaz en Chromium con respuestas sintéticas se ejecuta con `node tests/ui/e2e.cjs` (requiere Playwright); acepta una carpeta como argumento para guardar capturas.
 
 El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 36 y Build Tools 36.0.0, sin Gradle. Exporta ANDROID_HOME antes de usarlo. La clave de desarrollo se almacena fuera del repositorio. Usa la misma clave para instalar actualizaciones. Si cambias de firma en una instalación de prueba, desinstalar la anterior borra sus guardados.
 
@@ -64,10 +76,13 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 - [CartoCiudad · IGN](https://www.cartociudad.es/) recibe el texto que se busca. Las coordenadas escritas se procesan en el dispositivo.
 - [IGN y CNIG](https://www.ign.es/) sirven el PNOA de máxima actualidad y el vuelo americano serie B de 1956–1957.
 - [MITECO](https://gis.miteco.gob.es/geoserver/wms?service=WMS&request=GetCapabilities&version=1.3.0) proporciona la cartografía de inundabilidad y los mapas estratégicos de ruido. Los servicios WMS reciben el encuadre consultado y la IP de conexión.
+- [Institut Cartogràfic Valencià](https://icv.gva.es/) (`terramapas.icv.gva.es`, GetFeatureInfo en texto) y [Generalitat Valenciana](https://carto.icv.gva.es/arcgis/rest/services/tm_infraestructuras/ordenacion_territorial/MapServer) (PATRICOVA, identify) reciben las coordenadas del punto solo si está en la Comunitat Valenciana.
 - [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/) recibe las coordenadas del punto o su referencia cuando se consulta la ficha, y sirve la parcela y las partes de edificio INSPIRE del entorno. La actividad Java solo construye tres rutas fijas (`Consulta_RCCOOR`, `wfsCP GetParcel`, `wfsBU` por recuadro ≤ 400 m), valida coordenadas y referencia, y limita tiempo y tamaño. No se consultan titulares. País Vasco y Navarra tienen catastro foral y no están cubiertos.
 - [SIU · Ministerio de Vivienda](https://mapas.fomento.gob.es/arcgis/rest/services/SIU) sirve el potencial de radón del CSN, las clases de suelo, el planeamiento vigente y los ámbitos (identify en el punto).
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) vía Overpass API, con una consulta fija por coordenadas. Datos © colaboradores de OSM, ODbL.
 - [IGN · geofísica](https://www.ign.es/wms-inspire/geofisica?request=GetCapabilities&service=WMS) sirve peligrosidad sísmica y terremotos.
+- El módulo `entorno.js` (sismicidad PGA/NCSE-02 e isófonas) y sus pruebas proceden de un relevo con otra herramienta y se integran sin cambios.
+- El PDF se genera en el dispositivo; Android solo recibe el fichero para guardarlo o compartirlo mediante un proveedor de solo lectura.
 - Los favoritos se guardan en local. No hay analítica propia, servidor de usuarios ni claves de API.
 
 ## Siguientes pasos
@@ -75,5 +90,6 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 1. Cruzar vectorialmente parcela y huella con las capas de inundación (GetFeatureInfo o WFS) y distinguir punto, parcela y huella en el resultado.
 2. Relieve del MDT del IGN en la vista 3D y en el horizonte del cálculo solar.
 3. Distinguir cobertura desconocida, capa no disponible y ausencia de intersección. Registrar versión y fecha de cada fuente.
-4. Sol por planta, no solo a media altura, y ficha exportable en PDF.
+4. Sol por planta, no solo a media altura.
+6. Consultas automáticas de más comunidades (ICGC, IDEAndalucía, GRAFCAN, IDENA…) tras verificar sus servicios. Comprobar Overpass desde un teléfono real.
 5. Catastros forales (Navarra, Bizkaia, Gipuzkoa, Álava) y potencial de radón si el CSN publica un servicio.

@@ -1,0 +1,12 @@
+GetFeatureInfo results:
+
+Layer 'Planeamiento.Clasificacion'
+  Feature 101: 
+    cod_ine_mun = '46999'
+    noms_mun = 'Municipio Sintético'
+    expediente = 'EXP-0000'
+    denominaci = 'Plan sintético de pruebas'
+    clas_suelo = 'SU'
+    zon_suelo = 'ZUR-RE'
+    descripcio = 'Zona urbanizada residencial (sintética)'
+    dotacion = ''

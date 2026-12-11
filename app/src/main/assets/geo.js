@@ -15,6 +15,8 @@ const Geo=(()=>{
   function mapUrl(center,span,layer,old,square){
     const [x,y]=center,w=span/2,h=square?w:w*5/6;
     const bbox=[x-w,y-h,x+w,y+h].map(v=>v.toFixed(2)).join(',');
+    if(layer&&layer.arcgisUrl)return layer.arcgisUrl+'/export?bbox='+bbox+'&bboxSR=3857&imageSR=3857&size='+(square?'1024,1024':'900,750')+
+      '&layers='+encodeURIComponent(layer.layers)+'&format=png32&transparent=true&f=image';
     if(layer&&layer.arcgis)return 'https://mapas.fomento.gob.es/arcgis/rest/services/SIU/'+layer.arcgis+'/MapServer/export?bbox='+bbox+
       '&bboxSR=3857&imageSR=3857&size='+(square?'1024,1024':'900,750')+'&format=png32&transparent=true&f=image';
     const host=layer?(layer.host||'gis.miteco.gob.es/geoserver/wms'):old?'www.ign.es/wms/pnoa-historico':'www.ign.es/wms-inspire/pnoa-ma';

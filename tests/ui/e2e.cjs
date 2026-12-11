@@ -26,70 +26,86 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     if(p==='/catastro/parcel')return route.fulfill({contentType:'text/xml',body:fx('parcela-hueco.xml')});
     if(p==='/catastro/buildings')return route.fulfill({contentType:'text/xml',body:fx('edificios.xml')});
     if(p==='/catastro/dnp')return json(fx(u.searchParams.get('rc').length===20?'dnp-inmueble.json':'dnp-lista.json'));
-    if(p==='/info'){const l=u.searchParams.get('layer');return text(l==='sismo'?fx('sismo.txt'):l==='t100'||l==='t500'?fx('inund-t100.txt'):'no features were found\n')}
-    if(p==='/siu'){const l=u.searchParams.get('layer');return json(l==='sector'?'{"results":[]}':fx('siu-'+l+'.json'))}
+    if(p==='/info'){const l=u.searchParams.get('layer');if(l.startsWith('cv_'))return text(fx('icv-'+l.slice(3)+'.txt'));return text(l==='sismo'?fx('sismo.txt'):l==='t100'||l==='t500'?fx('inund-t100.txt'):'no features were found\n')}
+    if(p==='/siu'){const l=u.searchParams.get('layer');return json(l==='sector'?'{"results":[]}':l==='cv_patricova'?fx('patricova.json'):fx('siu-'+l+'.json'))}
     if(p==='/osm')return json(fx('osm.json'));
+    if(p==='/muni')return json(JSON.stringify([{type:'Municipio',address:'Paiporta',provinceCode:'46',muniCode:'46186',lat:0,lng:0},{type:'Municipio',address:'Paiporta de Otra',provinceCode:'12',muniCode:'12999',lat:0,lng:0}]));
+    if(p==='/muni/find')return json(JSON.stringify({id:'46186',geom:'MULTIPOLYGON(((-0.43 39.42,-0.41 39.42,-0.41 39.435,-0.43 39.435,-0.43 39.42)))'}));
     const f=p.slice(1),ext=f.split('.').pop();
     if(!fs.existsSync(path.join(root,f)))return route.fulfill({status:404});
     return route.fulfill({contentType:mime[ext],body:fs.readFileSync(path.join(root,f))});
   });
-  await page.addInitScript(()=>{if(!sessionStorage.getItem('init')){sessionStorage.setItem('init','1');localStorage.clear();localStorage.setItem('vericasa.saved.1',JSON.stringify([{name:'Guardado 0.1.0',lat:39.47,lon:-0.37}]))}});
+  await page.addInitScript(()=>{if(!sessionStorage.getItem('init')){sessionStorage.setItem('init','1');localStorage.clear();if(!location.hash.includes('primera'))localStorage.setItem('vericasa.zona.1','null');localStorage.setItem('vericasa.saved.1',JSON.stringify([{name:'Guardado 0.1.0',lat:39.47,lon:-0.37}]))}});
   await page.goto('https://vericasa.invalid/index.html');
   const panel=()=>page.textContent('#panel');
   const tabTo=async k=>{await page.click('#tabs [data-tab='+k+']')};
   const until=async re=>page.waitForFunction(r=>new RegExp(r).test(document.getElementById('panel').textContent),re.source,{timeout:8000});
   const tap=async fx=>{await page.locator('#map').scrollIntoViewIfNeeded();const b=await page.locator('#map').boundingBox();await page.mouse.click(b.x+b.width*fx,b.y+b.height*0.5)};
   const search=async()=>{await page.fill('#query','calle ficticia 1');await page.click('#search .solid');await page.click('#results button')};
+  const settled=()=>page.waitForFunction(()=>!document.querySelector('#panel .src-loading,#panel .scanner'),null,{timeout:10000});
 
-  // 1. Búsqueda: análisis completo con niveles; la referencia coincide en dos fuentes.
+  // 0. Primera apertura: la app pide provincia y municipio; se puede explorar sin filtrar.
+  assert.equal(await page.evaluate(()=>document.getElementById('zone').open),false,'con ámbito guardado no se abre');
+  // 1. Búsqueda: análisis completo con niveles, conclusiones redactadas y referencia contrastada.
   await search();
-  await until(/Contrastado/);await until(/OpenStreetMap · Overpass/);
-  await page.waitForFunction(()=>!document.querySelector('#panel .src-loading'));
+  await until(/Contrastado/);await settled();
   let t=await panel();
-  assert.match(t,/Verificación de los datos/);assert.match(t,/Intensidad VII/);assert.match(t,/Dentro de la zona inundable de T100 \(y de T500\)/);
-  assert.match(t,/P90 entre 101 y 200/);assert.match(t,/SUELO URBANO/);assert.match(t,/Plan General · 1985/);
-  assert.match(t,/planeamiento general vigente es de 1985/);
+  assert.match(t,/Verificación de los datos/);assert.match(t,/Conclusiones/);
+  assert.match(t,/Dentro de una zona inundable/);assert.match(t,/Peligrosidad sísmica VII/);assert.match(t,/peligrosidad sísmica VII/,'las siglas y romanos no se pasan a minúsculas');
+  assert.match(t,/Plan general de 1985/);assert.match(t,/no calado ni daño/,'la lámina no se presenta como calado');
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'resumen.png')});
-  // 2. Inmueble: datos DNPRC del inmueble buscado, enlace oficial y geometría con hueco.
+  // 2. Inmueble: datos DNPRC, enlace oficial y geometría con hueco que se puede ocultar.
   await tabTo('inmueble');t=await panel();
   assert.match(t,/0000001AA0000A0002YY/);assert.match(t,/Residencial/);assert.match(t,/95 m²/);assert.match(t,/1975/);
   assert.match(t,/fuera de la parcela/,'el punto del patio no cuenta como parcela');
-  assert.equal(await page.locator('#panel a[href^="https://www1.sedecatastro.gob.es/"]').count()>0,true);
+  assert.ok(await page.locator('#panel a[href^="https://www1.sedecatastro.gob.es/"]').count()>0);
   assert.equal(await page.locator('#vector path').count(),3);
   await page.uncheck('#panel .toggles input >> nth=0');assert.equal(await page.locator('#vector .pc').count(),0);
   await page.check('#panel .toggles input >> nth=0');
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'inmueble.png')});
-  // 3. Riesgos, entorno y urbanismo con sus niveles.
+  // 3. Riesgos: Ln y Lden separados; sin mapa de ruido no es silencio.
   await tabTo('riesgos');t=await panel();
-  assert.match(t,/Arroyo Sintético/);assert.match(t,/Sin intersección con la ZFP/);assert.match(t,/Ruido.*Sin consulta puntual/);
+  assert.match(t,/Arroyo Sintético/);assert.match(t,/Sin intersección con la ZFP/);assert.match(t,/Ruido Ln/);assert.match(t,/Ruido Lden/);
+  assert.match(t,/No significa silencio/);assert.match(t,/Aceleración básica NCSE-02/);
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'riesgos.png')});
   await tabTo('entorno');t=await panel();
   assert.match(t,/Farmacia Sintética · 89 m/);assert.match(t,/Hospital Sintético · 220\d m/);assert.match(t,/Colaborativo/);
-  assert.match(t,/Sin fuente abierta por dirección/);
   assert.ok(await page.locator('#vector .poi').count()>=3,'servicios en el mapa');
-  if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'entorno.png')});
-  await tabTo('urbanismo');t=await panel();assert.match(t,/Consulta en el ayuntamiento/);
+  await tabTo('urbanismo');t=await panel();assert.match(t,/Consulta en el ayuntamiento/);assert.match(t,/SUELO URBANO/);
   // 4. Economía: cálculo con superficie catastral y región detectada.
   await tabTo('economia');
-  await page.fill('#panel .field:nth-child(1) input','200000');await page.dispatchEvent('#panel .field:nth-child(1) input','change');
+  await page.fill('#e_price','200000');await page.dispatchEvent('#e_price','change');
   t=await panel();
-  assert.match(t,/detectada: Comunidad de Madrid/);assert.match(t,/2105 €\/m²|2\.105 €\/m²/);assert.match(t,/ITP 6 %/);
-  assert.match(t,/Supuesto editable/);
-  if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'economia.png')});
-  // 5. Informe por categorías.
+  assert.match(t,/detectada: Comunidad de Madrid/);assert.match(t,/2105 €\/m²|2\.105 €\/m²/);assert.match(t,/ITP 6 %/);assert.match(t,/Supuesto editable/);
+  // 5. Informe: filtros antes de exportar y PDF válido con portada, memoria y datos elegidos.
   await tabTo('informe');
-  await page.uncheck('#panel .toggles input >> nth=5');
-  await page.click('text=Generar informe');
+  const total=async()=>Number((await page.textContent('#panel .rsum .big')).match(/^\d+/)[0]);
+  const all=await total();
+  await page.click('#panel .seg button:has-text("Solo oficiales")');
+  const off=await total();assert.ok(off>0&&off<all,'el preajuste oficial filtra');
   t=await panel();
-  assert.match(t,/Avisos y cruces entre fuentes/);assert.match(t,/Riesgos/);assert.doesNotMatch(t,/Precio de compra/);
-  const share=await page.getAttribute('#reportView a[href^="/share"]','href');
-  assert.match(decodeURIComponent(share),/✓✓ Referencia catastral/);
-  assert.equal(await page.locator('#printable .report table').count()>=4,true);
-  if(shots)await page.locator('#reportView').screenshot({path:path.join(shots,'informe.png')});
+  await page.click('#panel .seg button:has-text("Ninguno")');assert.equal(await total(),0);
+  assert.equal(await page.locator('#pdfSave.off').count(),1,'sin datos no hay PDF');
+  await page.click('#panel .seg button:has-text("Todo")');assert.equal(await total(),all);
+  await page.click('#panel .chips button:has-text("Economía")');
+  await page.fill('#rTitle','Piso de prueba');await page.fill('#rNotes','Nota sintética de visita');
+  const pdf=await page.evaluate(()=>vcPdf());
+  const [fname,b64]=pdf.split('|');
+  assert.match(fname,/^VeriCasa-Piso-de-prueba-\d{8}\.pdf$/);
+  const bin=Buffer.from(b64,'base64').toString('latin1');
+  assert.ok(bin.startsWith('%PDF-1.4')&&bin.trimEnd().endsWith('%%EOF'));
+  for(const s of ['FINCA SELECCIONADA','MEMORIA','Objeto y alcance','DATOS VERIFICADOS','Nota sint','LIMITACIONES','0000001AA0000A0002YY'])
+    assert.ok(bin.includes(s)||bin.includes(s.toUpperCase()),'el PDF contiene '+s);
+  assert.ok(!bin.includes('Precio de compra'),'la sección quitada no va al PDF');
+  if(shots)fs.writeFileSync(path.join(shots,'informe-sintetico.pdf'),Buffer.from(b64,'base64'));
+  await page.evaluate(()=>buildPrintable(reportData()));assert.ok(await page.locator('#printable .report').count()>0);
+  const share=await page.getAttribute('#panel a[href^="/share"]','href');assert.match(decodeURIComponent(share),/Referencia catastral/);
+  if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'informe.png')});
   // 6. Conflicto: CartoCiudad y Catastro dan referencias distintas.
   mode.coordRc='0000009BB0000B';
   await tap(0.2);await page.waitForTimeout(100);await search();await tabTo('resumen');
-  await until(/Conflicto entre fuentes/);t=await panel();assert.equal(await page.locator('#panel .facts .lv-contrastado').count(),0);assert.match(t,/Depende de la referencia/);
+  await until(/no coincide con la que el Catastro/);await settled();t=await panel();
+  assert.equal(await page.locator('#panel .lv-contrastado.fact').count(),0);assert.doesNotMatch(t,/Finca identificada en dos fuentes/);
   reset();
   // 7. Mover el punto: nada del punto anterior se asocia al nuevo.
   await tap(0.8);t=await panel();
@@ -97,14 +113,15 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   // 8. Coordenadas sin referencia: dato oficial «sin referencia», no se inventa una parcela.
   mode.rc='none';await page.click('text=Analizar este punto');
   await tabTo('inmueble');await until(/Sin referencia en estas coordenadas/);
-  // 9. Servicios caídos: todo queda como desconocido y el mapa sigue funcionando.
+  // 9. Servicios caídos: no se inventa nada; cada dato remite a su visor oficial y el mapa sigue funcionando.
   await tap(0.3);reset();mode.down=true;await page.click('text=Analizar este punto');
-  await page.waitForFunction(()=>!document.querySelector('#panel .src-loading'));
-  await tabTo('resumen');t=await panel();
-  assert.match(t,/✕ MITECO/);assert.match(t,/riesgo de inundación queda desconocido/);
+  await page.waitForTimeout(3000);await settled();
+  await tabTo('riesgos');t=await panel();
+  assert.match(t,/Consúltalo en el visor oficial/);assert.doesNotMatch(t,/Sin intersección con|Dentro de la zona|Intensidad VII/);
+  assert.ok(await page.locator('#panel a[href^="https://sig.mapama.gob.es/geoportal/"]').count()>0,'remite al visor del MITECO');
   await page.click('#plus');assert.match(await page.textContent('#status'),/m de ancho|Cargando/);
   // 10. Respuesta tardía descartada al cambiar de punto.
-  await tap(0.7);reset();mode.delay=900;await page.click('text=Analizar este punto');
+  await tap(0.7);reset();mode.delay=900;await tabTo('resumen');await page.click('text=Analizar este punto');
   await page.waitForTimeout(100);await tap(0.4);await page.waitForTimeout(1500);
   t=await panel();assert.doesNotMatch(t,/Intensidad VII|0000001AA0000A/);assert.match(t,/Analizar este punto/);
   reset();
@@ -119,11 +136,37 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   if(shots)await page.locator('#v3').screenshot({path:path.join(shots,'vista-3d-sintetica.png')});
   assert.equal(await page.evaluate(()=>vcBack()),true);
   await until(/Sol directo · fachada/);
-  // 13. Atrás vuelve al resumen y luego deja salir; los guardados de 0.1.0 abren.
-  assert.equal(await page.evaluate(()=>vcBack()),true);assert.equal(await page.evaluate(()=>vcBack()),false);
+  // 13. Ámbito: provincia y municipio filtran la búsqueda y activan las fuentes autonómicas (ICV).
+  await page.click('#zoneChip');
+  await page.selectOption('#zProv','46');
+  assert.match(await page.textContent('#zone'),/Comunitat Valenciana/);assert.match(await page.textContent('#zone'),/PATRICOVA/);
+  await page.fill('#zMuni','paip');await page.dispatchEvent('#zMuni','input');
+  await page.waitForSelector('#zone .zopt');assert.equal(await page.locator('#zone .zopt').count(),1,'solo municipios de la provincia');
+  await page.click('#zone .zopt');
+  await page.waitForFunction(()=>/Paiporta · Val/.test(document.getElementById('zoneChip').textContent));
+  calls=[];await page.fill('#query','calle ficticia 1');await page.click('#search .solid');
+  assert.ok(calls.some(c=>c.startsWith('/search')&&c.includes('muni=Paiporta')),'la búsqueda va filtrada');
+  await page.keyboard.press('Escape');
+  await tap(0.5);await tabTo('resumen');await page.click('text=Analizar este punto');await settled();
+  t=await panel();assert.match(t,/Suelo urbano|SU /);
+  await tabTo('riesgos');t=await panel();
+  assert.match(t,/PATRICOVA/);assert.match(t,/Peligrosidad 3/);assert.match(t,/INCENDIO SINTÉTICO/);
+  await tabTo('urbanismo');t=await panel();assert.match(t,/Clasificación urbanística \(ICV\)/);
+  assert.ok(await page.locator('#layers .regional').count()>=3,'capas del ICV en la barra');
+  if(shots){await page.screenshot({path:path.join(shots,'valencia-icv.png')})}
+  // 14. Atrás vuelve al resumen y luego deja salir; los guardados de 0.1.0 abren.
+  await tabTo('urbanismo');
+  assert.equal(await page.evaluate(()=>vcBack()),true,'cierra la lista de resultados');
+  assert.equal(await page.evaluate(()=>vcBack()),true,'vuelve al resumen');
+  assert.equal(await page.evaluate(()=>vcBack()),false,'deja salir');
   await page.click('#saved');await page.click('text=Guardado 0.1.0');
   assert.match(await page.textContent('#name'),/Guardado 0.1.0/);
+  // 15. Primera apertura sin ámbito guardado: aparece el selector y se puede saltar.
+  await page.evaluate(()=>{localStorage.removeItem('vericasa.zona.1')});await page.reload();
+  await page.waitForFunction(()=>document.getElementById('zone').open);
+  if(shots)await page.screenshot({path:path.join(shots,'ambito.png')});
+  await page.click('#zSkip');assert.equal(await page.evaluate(()=>localStorage.getItem('vericasa.zona.1')),'null');
   assert.deepEqual(errors,[]);
   assert.ok(!calls.some(c=>/titular|nif/i.test(c)),'sin consultas de titulares');
-  await browser.close();console.log('UI e2e: 13 escenarios correctos');
+  await browser.close();console.log('UI e2e: 16 escenarios correctos');
 })().catch(e=>{console.error(e);process.exit(1)});

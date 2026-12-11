@@ -16,7 +16,7 @@ const Facts=(()=>{
   function fact(section,label,value,level,src={}){
     if(!LEVELS[level])throw Error('Nivel desconocido '+level);
     return {section,label,value:String(value==null?'':value),level,source:src.source||'',query:src.query||'',verify:src.verify||'',
-      at:src.at||null,note:src.note||''};
+      at:src.at||null,note:src.note||'',data:src.data||null};
   }
   const digits=s=>(String(s||'').match(/\d+/g)||[]);
   /* Cruces entre fuentes. Devuelve avisos {severity:'conflicto'|'aviso'|'info', section, text}. */

@@ -43,6 +43,17 @@ const Sources=(()=>{
     }
     return {ok:true,features};
   }
+  /* GetFeatureInfo text/plain de MapServer (ICV): «Layer 'x'» y líneas «clave = 'valor'». */
+  function parseMapserver(text){
+    if(typeof text!=='string'||!/GetFeatureInfo results/.test(text))return {ok:false,features:[]};
+    const features=[];let cur=null,layer='';
+    for(const line of text.split('\n')){
+      let m=line.match(/^Layer '([^']*)'/);if(m){layer=m[1];continue}
+      if(/^\s*Feature\s+\S+:/.test(line)){cur={_layer:layer};features.push(cur);continue}
+      m=line.match(/^\s+([\w.]+)\s*=\s*'(.*)'\s*$/);if(m&&cur)cur[m[1]]=m[2];
+    }
+    return {ok:true,features};
+  }
   function parseIdentify(json){
     if(!json||!Array.isArray(json.results))return {ok:false,features:[]};
     return {ok:true,features:json.results.map(r=>r.attributes||{})};
@@ -90,6 +101,6 @@ const Sources=(()=>{
   // Minutos andando: distancia en línea recta × 1,3 de rodeo a 4,5 km/h. Es una estimación.
   const walk=m=>Math.max(1,Math.round(m*1.3/75));
   const osmUrl=ref=>/^(node|way|relation)\/\d+$/.test(ref)?'https://www.openstreetmap.org/'+ref:'';
-  return {parseDnp,sedeUrl,parseInfo,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
+  return {parseDnp,sedeUrl,parseInfo,parseMapserver,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
 })();
 if(typeof module!=='undefined')module.exports=Sources;
