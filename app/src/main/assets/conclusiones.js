@@ -77,14 +77,25 @@ const Conclusiones=(()=>{
       const m=d(rad).max;
       add('riesgos',m>300?'riesgo':m>200?'atencion':'neutro','Radón: '+rad.value,m>300?'Zona con potencial alto según el CSN (P90 por encima del nivel de referencia de 300 Bq/m³). Mide el radón en la vivienda, sobre todo en plantas bajas y sótanos; el CTE DB HS 6 exige protección en obra nueva.':'Potencial por cuadrícula del CSN. Solo una medición en la vivienda da el valor real.');
     }
+    const far=[];
     for(const k of ['Ln','Lden']){
       const r=find(F,'Ruido '+k);
       if(r&&d(r).lines&&d(r).lines.length){const top=Math.max(...d(r).lines);
-        add('riesgos',top>=(k==='Ln'?55:65)?'atencion':'neutro','Ruido: isófonas '+k+' cercanas','Cerca del punto pasan curvas de '+[...new Set(d(r).lines)].sort((a,b)=>a-b).join(', ')+' dB '+k+(k==='Ln'?' (noche)':' (día-tarde-noche)')+' de los mapas estratégicos de MITECO. No es el nivel en tu fachada: indica que hay una fuente de ruido cartografiada próxima.')}
+        add('riesgos',top>=(k==='Ln'?55:65)?'atencion':'neutro','Ruido: isófonas '+k+' junto a la vivienda','A menos de 50 m pasan curvas de '+[...new Set(d(r).lines)].sort((a,b)=>a-b).join(', ')+' dB '+k+(k==='Ln'?' (noche)':' (día-tarde-noche)')+' de los mapas estratégicos de MITECO. No es el nivel en tu fachada: indica que hay una fuente de ruido cartografiada próxima.')}
+      else if(r&&d(r).far)far.push(k);
     }
+    if(far.length)add('riesgos','favorable','Lejos de los focos de ruido cartografiados','Los mapas estratégicos de MITECO ('+far.join(' y ')+') no tienen isófonas cerca de la vivienda: las grandes carreteras, vías férreas, aeropuertos o zonas urbanas ruidosas cartografiadas quedan lejos. No cubren el ruido de calle, vecinos u ocio.');
     const fire=find(F,'Incendios forestales registrados'),lot=find(F,'Terreno forestal (LOTUP DA7)');
     if(fire&&d(fire).n)add('riesgos','atencion','Incendios forestales en el punto','El registro del ICV recoge '+fire.value+' en este punto. Revisa la vegetación cercana y las medidas de autoprotección.');
     if(lot&&d(lot).inside)add('riesgos','atencion','Interfaz urbano-forestal','La Generalitat incluye el punto en «'+lot.value+'» (disposición adicional 7.ª de la LOTUP): pueden exigirse franjas de protección y planes de autoprotección frente a incendios.');
+    /* Pulso social (OpenStreetMap, Wikipedia, Commons): actividad mapeada por la gente, nunca calidad ni seguridad. */
+    const soc=k=>F.find(f=>f.section==='social'&&d(f).key===k),lv=k=>soc(k)?d(soc(k)).level:null;
+    if(lv('nocturno')>=2)add('social','atencion','Ocio nocturno cerca',soc('nocturno').value.replace(/^[^·]*·\s*/,'')+' (OpenStreetMap). El ruido de ocio no figura en los mapas oficiales: visita la calle un fin de semana por la noche.');
+    if(lv('turismo')>=2)add('social','atencion','Zona con presión turística',soc('turismo').value.replace(/^[^·]*·\s*/,'')+'. Puede haber viviendas de uso turístico en el edificio: pregunta a la comunidad de propietarios.');
+    if(lv('vida')>=2&&!(lv('nocturno')>=2))add('social','favorable','Barrio con vida de calle',soc('vida').value.replace(/^[^·]*·\s*/,'')+' (OpenStreetMap): comercio y servicios cotidianos a pie.');
+    if(lv('vida')===0)add('social','neutro','Zona tranquila',soc('vida').value.replace(/^[^·]*·\s*/,'')+': poco comercio a pie de calle según OpenStreetMap. Más calma, pero más dependencia del coche para lo diario.');
+    const prof=F.find(f=>f.section==='social'&&d(f).profile);
+    if(prof)para('social','Del análisis de actividad con datos abiertos (OpenStreetMap, Wikipedia y Wikimedia Commons) se desprende el siguiente perfil: '+prof.value.charAt(0).toLowerCase()+prof.value.slice(1)+' Estos indicadores reflejan lo que la ciudadanía ha cartografiado, documentado o fotografiado; no valoran la calidad ni la seguridad del entorno.');
     /* 3 · Entorno y conectividad */
     const osm=F.filter(f=>f.level==='colaborativo'&&d(f).d!=null);
     if(osm.length){

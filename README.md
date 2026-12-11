@@ -1,10 +1,18 @@
 # VeriCasa
 
-Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.4.0 empieza preguntando la provincia y el municipio, usa solo las fuentes oficiales que existen allí (nacionales y, en la Comunitat Valenciana, las del ICV y la Generalitat), redacta conclusiones a partir de los datos y exporta un informe en PDF con los datos que elijas. El proyecto vive en GeoLumen.
+Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.5.0 enseña primero la finca en 3D, deduce provincia y municipio del resultado de la búsqueda, mide el pulso social del barrio con datos abiertos y exporta un informe en PDF con los datos que elijas. El proyecto vive en GeoLumen.
+
+## Novedades de 0.5.0
+
+- **Portada en 3D.** Al elegir una dirección se ve primero la finca en 3D (ortofoto PNOA en el suelo y edificios del Catastro extruidos por plantas), girando despacio y con la etiqueta «Finca seleccionada» y su referencia. La portada no captura gestos: el dedo desplaza la página. «3D y sol» abre la vista completa; «Ortofoto» cambia a la vista plana.
+- **Sin selector de provincia y municipio.** Se deducen del resultado de CartoCiudad (o del Catastro) y activan solas las fuentes autonómicas.
+- **Visor fijo.** El mapa ya no se desplaza ni cambia de punto con un toque, para no perder el análisis sin querer; solo acerca y aleja. Para otro punto se busca una dirección o unas coordenadas.
+- **Solo la ortofoto por defecto.** Parcela, edificios, servicios y capas temáticas son añadidos opcionales (interruptores y panel «Capas opcionales»).
+- **Ruido con distancia.** Se consulta el mapa estratégico en 50, 250, 1000 y 2500 m. Si la vivienda está lejos de las isófonas se dice a qué distancia está la más cercana y su nivel; si no hay ninguna a 2,5 km, «ningún foco cartografiado cerca», nunca «sin mapa». Ln y Lden siguen separados.
+- **Pulso social (social sensing gratuito).** Vida de calle, ocio nocturno, ambiente familiar, verde y deporte, cultura, presión turística e interés documentado, con OpenStreetMap (lo que la gente mapea), Wikipedia (lugares documentados a 1 km) y Wikimedia Commons (fotos geolocalizadas a 500 m). Sin claves ni cuentas. Mide actividad, no calidad ni seguridad.
 
 ## Novedades de 0.4.0
 
-- **Ámbito al empezar.** Eliges provincia y municipio (CartoCiudad, código INE). Las búsquedas se filtran a ese municipio, el mapa se centra en su límite y la app enseña qué fuentes existen allí. Se puede explorar sin filtro y cambiarlo desde el chip de la cabecera.
 - **Fuentes autonómicas.** Comunitat Valenciana: clasificación y zona del planeamiento (ICV `0702_Planeamiento`), PATRICOVA (peligrosidad de inundación, texto literal), incendios forestales registrados (ICV) y terreno forestal LOTUP DA7, consultados en el punto; ZIF 500 m como capa de mapa (el servicio no admite consulta puntual). Las demás comunidades enlazan su visor oficial; País Vasco y Navarra, además, su catastro foral.
 - **Si algo falla, no se nota ni se inventa.** Cada dato que no responde queda como «Consúltalo en el visor oficial» con el enlace al visor del organismo y nivel «Sin dato». Nunca se rellena con un valor supuesto.
 - **Sismicidad y ruido ampliados** con el módulo `entorno.js`: intensidad a 475 años, PGA y aceleración básica NCSE-02 en una sola consulta; isófonas Ln y Lden por separado (aglomeración, carretera, ferrocarril y aeropuerto).
@@ -51,7 +59,7 @@ Los **cruces entre fuentes** generan avisos. Hay conflicto si CartoCiudad y el C
 ## Qué funciona
 
 - Búsqueda en CartoCiudad al pulsar Buscar. Muestra los primeros cinco candidatos con coordenadas y su referencia catastral cuando viene informada. Se pueden pegar coordenadas como `39.4699, -0.3763`.
-- Mapa de ortofotos actuales e históricas del IGN. Toca para centrar, arrastra para desplazarte y pulsa + o − para cambiar de escala.
+- Mapa de ortofotos actuales e históricas del IGN. El visor no se desplaza con el dedo; + y − cambian la escala alrededor del punto.
 - Capas diferenciadas de inundación fluvial T10, T50, T100 y T500, zona de flujo preferente, inundación marina T500 y ruido nocturno Ln. Opacidad ajustable.
 - Capas de peligrosidad sísmica (intensidad a 475 años, IGN 2015), epicentros del catálogo sísmico del IGN y parcelario del Catastro como imagen.
 - **Ficha del punto** plegable: ubicación, coordenadas WGS 84, referencia catastral con su procedencia (CartoCiudad o Catastro por coordenadas), superficie gráfica, huecos de la parcela, partes edificadas y plantas, y fecha de consulta. Si falta la referencia se puede consultar el Catastro en el punto. Avisa si el punto cae fuera de la parcela (por ejemplo, en un patio) y de la posible zona foral cuando no hay datos.
@@ -80,6 +88,7 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 - [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/) recibe las coordenadas del punto o su referencia cuando se consulta la ficha, y sirve la parcela y las partes de edificio INSPIRE del entorno. La actividad Java solo construye tres rutas fijas (`Consulta_RCCOOR`, `wfsCP GetParcel`, `wfsBU` por recuadro ≤ 400 m), valida coordenadas y referencia, y limita tiempo y tamaño. No se consultan titulares. País Vasco y Navarra tienen catastro foral y no están cubiertos.
 - [SIU · Ministerio de Vivienda](https://mapas.fomento.gob.es/arcgis/rest/services/SIU) sirve el potencial de radón del CSN, las clases de suelo, el planeamiento vigente y los ámbitos (identify en el punto).
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) vía Overpass API, con una consulta fija por coordenadas. Datos © colaboradores de OSM, ODbL.
+- [Wikipedia](https://es.wikipedia.org/) y [Wikimedia Commons](https://commons.wikimedia.org/) reciben las coordenadas del punto (geosearch, sin cuenta ni clave) para el pulso social.
 - [IGN · geofísica](https://www.ign.es/wms-inspire/geofisica?request=GetCapabilities&service=WMS) sirve peligrosidad sísmica y terremotos.
 - El módulo `entorno.js` (sismicidad PGA/NCSE-02 e isófonas) y sus pruebas proceden de un relevo con otra herramienta y se integran sin cambios.
 - El PDF se genera en el dispositivo; Android solo recibe el fichero para guardarlo o compartirlo mediante un proveedor de solo lectura.

@@ -13,7 +13,7 @@ cd "$work"
 mkdir classes
 sed 's#<manifest xmlns#<manifest package="es.cyanogre.vericasa" xmlns#' "$src/AndroidManifest.xml" > AndroidManifest.xml
 "$bt/aapt2" compile --dir "$src/res" -o res.zip
-"$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 36 --version-code 4 --version-name 0.4.0 -A "$src/assets" -o base.apk res.zip
+"$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 36 --version-code 5 --version-name 0.5.0 -A "$src/assets" -o base.apk res.zip
 compiler=(javac -source 8 -target 8)
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR" -1.8 -proc:none); fi
 "${compiler[@]}" -encoding UTF-8 -bootclasspath "$jar" -d classes "$src"/java/es/cyanogre/vericasa/*.java

@@ -4,7 +4,7 @@
    Coordenadas en metros locales: x este, y norte, z arriba. El suelo es plano: no hay modelo de relieve. */
 const View3D=(()=>{
   const rad=Math.PI/180;
-  function create(canvas,hooks={}){
+  function create(canvas,opts={}){
     const ctx=canvas.getContext('2d'),shade=document.createElement('canvas');
     const st={theta:-25,phi:42,zoom:1,radius:120,scene:null,sun:null,show:{parcel:true,buildings:true,shadows:true,others:true}};
     let raf=0;
@@ -102,6 +102,8 @@ const View3D=(()=>{
       ctx.fillText('N',ax-n[0]*12*k,ay-n[1]*12*k);
     }
     const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+    // La vista de portada no captura gestos: el dedo desplaza la página y no gira la escena por accidente.
+    if(opts.interactive!==false){
     const pointers=new Map();let pinch=0;
     canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY])});
     canvas.addEventListener('pointermove',e=>{
@@ -120,11 +122,18 @@ const View3D=(()=>{
     const up=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=0};
     canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
     canvas.addEventListener('wheel',e=>{e.preventDefault();st.zoom=Math.max(0.4,Math.min(8,st.zoom*Math.exp(-e.deltaY*0.001)));redraw()},{passive:false});
+    }
     addEventListener('resize',redraw);
     return {
       setScene(scene){st.scene=scene;st.radius=scene.radius||120;if(scene.ground&&!scene.ground.complete)scene.ground.addEventListener('load',redraw,{once:true});redraw()},
       setSun(sun){st.sun=sun;redraw()},
       toggle(key,on){st.show[key]=on;redraw()},
+      // Giro automático lento (portada). Se detiene si la pestaña no está visible.
+      spin(on){
+        if(st.spinning===!!on)return;st.spinning=!!on;
+        let last=0;const step=t=>{if(!st.spinning)return;if(last&&!document.hidden)st.theta=(st.theta+(t-last)*0.006)%360;last=t;draw();requestAnimationFrame(step)};
+        if(on)requestAnimationFrame(step);
+      },
       zoom(f){st.zoom=Math.max(0.4,Math.min(8,st.zoom*f));redraw()},
       rotate(d){st.theta=(st.theta+d)%360;redraw()},
       top(){st.phi=st.phi>80?42:90;redraw()},

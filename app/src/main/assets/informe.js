@@ -10,7 +10,7 @@ const Informe=(()=>{
   const TONE={riesgo:['#fde3e3','#b42318','IMPORTANTE'],atencion:['#fff1c7','#7a5400','A REVISAR'],favorable:['#e6f6cf','#1f6b2c','FAVORABLE'],
     desconocido:['#eceeed','#55605c','SIN DATOS'],neutro:['#e3eee8','#093932','DATO']};
   const C={ink:'#093932',green:'#19835D',lime:'#C4F673',cream:'#FAF9E9',bg:'#F6F7F1',text:'#10231f',muted:'#4f625c',faint:'#87928c',line:'#d6ddd3'};
-  const MEMO={inmueble:'Descripción del inmueble',riesgos:'Riesgos naturales y ambientales',entorno:'Entorno, servicios y conectividad',urbanismo:'Situación urbanística',economia:'Consideraciones económicas'};
+  const MEMO={inmueble:'Descripción del inmueble',riesgos:'Riesgos naturales y ambientales',social:'Pulso social del entorno',entorno:'Entorno, servicios y conectividad',urbanismo:'Situación urbanística',economia:'Consideraciones económicas'};
   // Logotipo VeriCasa (docs/marca/VeriCasa-color.svg): [x, y, escala, tinta|acento, trayectoria], lienzo 537 × 100.
   const LOGO=[
     [-4,-5,1.1,'k','M12 49.5 V42 C12 38.2 13.6 35 16.8 32.3 L37.4 15 C41.4 11.6 46.6 11.6 50.6 15 L71.2 32.3 Q74.5 35 75.5 38.2 L44.6 63.6 Q43.2 64.8 41.5 63.95 Z M30.25 38 a4.3 4.3 0 0 1 8.6 0 v8 a4.3 4.3 0 0 1 -8.6 0 Z M49.15 38 a4.3 4.3 0 0 1 8.6 0 v8 a4.3 4.3 0 0 1 -8.6 0 Z'],

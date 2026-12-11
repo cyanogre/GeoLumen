@@ -6,6 +6,7 @@ const ICON={
   resumen:'<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
   inmueble:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   riesgos:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16v.5"/>',
+  social:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 20c.3-2.5 1.8-4.3 4-4.3 2.1 0 3 1.6 3 4.3"/>',
   entorno:'<path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   conectividad:'<path d="M6 17h12M8 21h8M7 13l5-9 5 9z"/>',
   urbanismo:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
@@ -33,11 +34,12 @@ const BASE_LAYERS=[water(10),water(50),water(100),water(500),
   ['Catastro',{host:'ovc.catastro.meh.es/cartografia/INSPIRE/spadgcwms.aspx',name:'CP.CadastralParcel'},'Parcelario del Catastro. No cubre País Vasco ni Navarra, que tienen catastro foral.'],
   ['Sin capa','','Solo la ortofoto. Alterna entre el vuelo de 1956–57 y la imagen actual.']];
 let layers=BASE_LAYERS.slice();
-const storageKey='vericasa.saved.1',econKey='vericasa.econ.1',zoneKey='vericasa.zona.1',reportKey='vericasa.report.1',notesKey='vericasa.notes.1';
+const storageKey='vericasa.saved.1',econKey='vericasa.econ.1',reportKey='vericasa.report.1',notesKey='vericasa.notes.1';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
 let saved=load(storageKey,[]).filter(s=>s&&Geo.valid(s.lat,s.lon));
-let zone=load(zoneKey,null);
+// Ámbito deducido automáticamente del resultado elegido (municipio y provincia de CartoCiudad).
+let zone=null;
 let point={name:'València',lat:39.4699,lon:-.3763},origin=point,span=2300,active=layers.length-1,old=false,revision=0,searchId=0,tab='resumen';
 function button(label,fn,cls,attrs){const b=el('button',{type:'button',class:cls||'',...attrs},label);b.onclick=fn;return b}
 function coord(p){return p.lat.toFixed(5)+', '+p.lon.toFixed(5)}
@@ -47,6 +49,7 @@ window.vcToast=text=>{const t=$('toast');t.textContent=String(text);t.classList.
 
 function regionOf(p){
   if(zone&&zone.prov)return zone.prov;
+  const u=A.raw&&A.raw.dnp&&A.raw.dnp.ok&&A.raw.dnp.unit;if(u&&/^\d{2}$/.test(u.provinceCode||''))return u.provinceCode;
   return Regiones.inValencia(p.lat,p.lon)?'46':'';
 }
 function setLayers(){
@@ -54,7 +57,7 @@ function setLayers(){
   const s=Regiones.sources(regionOf(point));
   layers=BASE_LAYERS.slice(0,-1).concat(s.maps||[],[BASE_LAYERS[BASE_LAYERS.length-1]]);
   const i=layers.findIndex(l=>l[0]===label);active=i>=0?i:layers.length-1;
-  $('layers').replaceChildren(...layers.map(([label],i)=>{const b=button(label,()=>{active=i;render()});if(i>=BASE_LAYERS.length-1&&i<layers.length-1)b.classList.add('regional');return b}));
+  $('layers').replaceChildren(...layers.map(([label],i)=>{const b=button(label,()=>{active=i;view='map';render()});if(i>=BASE_LAYERS.length-1&&i<layers.length-1)b.classList.add('regional');return b}));
 }
 function fetchImage(url,layer){
   const img=new Image();
@@ -72,7 +75,7 @@ async function render(){
   const rev=++revision,center=Geo.project(point.lat,point.lon);
   if(!layers[active])active=layers.length-1;
   const [label,layer,desc]=layers[active];
-  $('kind').textContent=point.rc?'Dirección de CartoCiudad':zone?zone.muni+' · '+zone.provName:'Explorar el entorno';
+  $('kind').textContent=zone?zone.muni+(zone.provName?' · '+zone.provName:''):point.rc?'Dirección de CartoCiudad':'Explorar el entorno';
   $('name').textContent=point.name;
   $('detail').textContent=coord(point)+' · WGS 84';
   $('now').setAttribute('aria-pressed',!old);$('past').setAttribute('aria-pressed',old);
@@ -81,7 +84,7 @@ async function render(){
   $('info').textContent=desc+(old&&layer?' La capa temática no corresponde a 1956.':'');
   $('opacity').disabled=!layer;
   Array.from($('layers').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
-  badge();zoneChip();
+  badge();
   if(A.key!==coord(point))resetAnalysis();
   drawOverlay();renderPanel();
   $('images').replaceChildren();
@@ -92,35 +95,18 @@ async function render(){
   if(rev!==revision)return;
   $('map').classList.remove('loading');
   const width=Math.round(span*Math.cos(point.lat*Math.PI/180));
-  $('status').textContent=bg&&mask?label+' · '+width+' m de ancho · Arrastra para mover':
+  $('status').textContent=bg&&mask?label+' · '+width+' m de ancho':
     'Falta '+(!bg&&!mask?'la cartografía':!bg?'la ortofoto':'la capa '+label)+'.';
   if(!bg||!mask)$('status').append(button('Reintentar',render));
 }
-function choose(p){
+function choose(p,z){
   searchId++;$('results').replaceChildren();$('query').value='';$('query').blur();
+  zone=z&&z.muni?z:null;view='3d';
   origin=point=p;span=900;geom=null;if($('modal').open)$('modal').close();setLayers();render();
   analyze();
 }
-function move(dx,dy){
-  const [x,y]=Geo.project(point.lat,point.lon);
-  const [lat,lon]=Geo.degrees([x+dx,y+dy]);
-  if(!Geo.valid(lat,lon)){$('status').textContent='Fuera del ámbito de España.';return}
-  point={lat,lon,name:'Punto seleccionado'};render();
-}
-let start=null;
-$('map').onpointerdown=e=>{
-  if(e.target.closest('button')||!e.isPrimary)return;
-  start=[e.clientX,e.clientY];$('map').setPointerCapture(e.pointerId);
-};
-$('map').onpointercancel=()=>{start=null};
-$('map').onpointerup=e=>{
-  if(!start||!e.isPrimary)return;
-  const box=$('map').getBoundingClientRect();
-  let dx=start[0]-e.clientX,dy=e.clientY-start[1];start=null;
-  if(Math.hypot(dx,dy)<6){dx=e.clientX-box.left-box.width/2;dy=box.top+box.height/2-e.clientY}
-  move(dx*span/box.width,dy*span/box.width);
-};
-$('home').onclick=()=>{point=origin;render()};
+/* El visor no se desplaza ni cambia de punto con el dedo: así no se pierde el análisis por un toque sin querer.
+   Solo se acerca o aleja alrededor del punto. Para otro punto se busca una dirección o unas coordenadas. */
 $('plus').onclick=()=>{span=Math.max(150,span/2);render()};
 $('minus').onclick=()=>{span=Math.min(36000,span*2);render()};
 $('past').onclick=()=>{old=true;render()};
@@ -135,22 +121,21 @@ $('search').onsubmit=async e=>{
   const id=++searchId,q=$('query').value.trim(),out=$('results'),p=Geo.coordinates(q);
   if(p)return choose(p);
   if(q.length<3||/^[\d\s.,;+-]+$/.test(q)){out.textContent='Escribe una dirección o coordenadas en España, por ejemplo 39.4699, -0.3763.';return}
-  out.replaceChildren(el('div',{class:'scan-line'},'Buscando en CartoCiudad'+(zone?' · '+zone.muni:'')+'…'));
+  out.replaceChildren(el('div',{class:'scan-line'},'Buscando en CartoCiudad…'));
   try{
-    const response=await fetch('/search?q='+encodeURIComponent(q)+(zone?'&muni='+encodeURIComponent(zone.muni):''),{cache:'no-store'});
+    const response=await fetch('/search?q='+encodeURIComponent(q),{cache:'no-store'});
     if(!response.ok)throw Error();
     let items=await response.json();
     if(id!==searchId)return;
-    if(zone)items=items.filter(i=>!i.muniCode||i.muniCode===zone.code);
     out.replaceChildren();
     for(const item of items.slice(0,6)){
       if(!Geo.valid(item.lat,item.lng))continue;
       const name=item.address||item.muni||q;
       const label=item.muni&&!name.includes(item.muni)?name+', '+item.muni:name;
-      out.append(button(label,()=>choose({name:label,lat:item.lat,lon:item.lng,rc:item.refCatastral||''})));
+      out.append(button(label,()=>choose({name:label,lat:item.lat,lon:item.lng,rc:item.refCatastral||''},{muni:item.muni||'',provName:item.province||'',prov:/^\d{2}$/.test(item.provinceCode||'')?item.provinceCode:'',code:item.muniCode||''})));
     }
-    if(!out.children.length)out.append(el('p',{class:'hint'},'Sin resultados con coordenadas'+(zone?' en '+zone.muni:'')+'. Añade el número o toca el mapa. '),zone?button('Buscar en toda España',()=>{const z=zone;zone=null;$('search').requestSubmit();zone=z}, 'link'):null);
-  }catch{if(id===searchId)out.replaceChildren(el('p',{class:'hint'},'CartoCiudad no ha respondido ahora. Puedes escribir latitud y longitud o tocar el mapa; también puedes buscar en el ',el('a',{href:'https://www.cartociudad.es/visor/',rel:'noopener'},'visor de CartoCiudad ↗'),'.'))}
+    if(!out.children.length)out.append(el('p',{class:'hint'},'Sin resultados con coordenadas. Añade el número o el municipio, o escribe latitud y longitud.'));
+  }catch{if(id===searchId)out.replaceChildren(el('p',{class:'hint'},'CartoCiudad no ha respondido ahora. Puedes escribir latitud y longitud; también puedes buscar en el ',el('a',{href:'https://www.cartociudad.es/visor/',rel:'noopener'},'visor de CartoCiudad ↗'),'.'))}
 };
 function dialog(title,paragraphs){
   $('modalTitle').textContent=title;$('body').replaceChildren();
@@ -166,7 +151,7 @@ $('help').onclick=()=>dialog('Cómo leer el mapa',[
   'Una zona sin color puede ser falta de cobertura: no certifica ausencia de riesgo.']);
 $('privacy').onclick=()=>dialog('Fuentes y privacidad',[
   'VeriCasa 0.4.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
-  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), Overpass API (OpenStreetMap) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
+  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
   'Del Catastro solo se piden datos no protegidos. Nunca titulares ni valores catastrales.',
   'Las conclusiones, la vista 3D, el sol por fachada y la economía se calculan en el dispositivo. No sustituyen una tasación, un estudio técnico ni el asesoramiento fiscal.',
   'En el dispositivo se guardan: lugares guardados, ámbito elegido, parámetros económicos, tu selección del informe y tus notas. Sin cuenta, GPS ni analítica.']);
@@ -178,76 +163,23 @@ function showSaved(){
 }
 $('saved').onclick=showSaved;
 
-/* ───── Ámbito: provincia y municipio ─────
-   Se elige al empezar. Las búsquedas se limitan al municipio y la app solo enseña las fuentes que existen ahí. */
-function zoneChip(){
-  const c=$('zoneChip');if(!c)return;
-  c.replaceChildren(icon('pin'),el('span',{},zone?zone.muni+' · '+zone.provName:'Toda España'),el('b',{},'Cambiar'));
-}
-function openZone(first){
-  const d=$('zone');let prov=zone&&zone.prov||'',mid=0;
-  const sel=el('select',{id:'zProv','aria-label':'Provincia'},el('option',{value:''},'Elige la provincia'),
-    ...Regiones.provinces.map(([c,n])=>el('option',{value:c,selected:c===prov},n)));
-  const inp=el('input',{id:'zMuni',type:'search',placeholder:'Escribe el municipio',autocomplete:'off',maxLength:60,disabled:!prov});
-  const list=el('div',{class:'zlist',role:'listbox'}),info=el('div',{class:'zinfo'});
-  const showInfo=()=>{
-    info.replaceChildren();if(!prov)return;
-    const s=Regiones.sources(prov);
-    info.append(el('div',{class:'zhead'},'Fuentes disponibles en '+Regiones.province(prov).name+' ('+s.ccaaName+')'),
-      el('ul',{class:'zsrc'},...s.national.map(n=>el('li',{},el('i',{class:'nat'},'ES'),n.name)),
-        ...s.regional.map(n=>el('li',{},el('i',{class:'reg'},s.ccaa),n.name))),
-      s.regional.length?null:el('p',{class:'hint'},'Esta comunidad aún no tiene consultas automáticas en VeriCasa. Cuando haga falta te llevaremos a su visor oficial'+(s.region&&s.region.foral?' y a su '+s.region.foral.toLowerCase():'')+'.'));
-  };
-  sel.onchange=()=>{prov=sel.value;inp.disabled=!prov;inp.value='';list.replaceChildren();showInfo();if(prov)inp.focus()};
-  inp.oninput=()=>{
-    const q=inp.value.trim(),id=++mid;list.replaceChildren();
-    if(q.length<2)return;
-    list.append(el('div',{class:'scan-line'},'Buscando municipios…'));
-    fetch('/muni?q='+encodeURIComponent(q),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(j=>{
-      if(id!==mid)return;
-      const ms=Regiones.municipalities(j,prov);list.replaceChildren();
-      if(!ms.length)list.append(el('p',{class:'hint'},'Ningún municipio de la provincia con ese nombre.'));
-      for(const m of ms.slice(0,8))list.append(button(m.name,()=>pickMuni(m),'zopt'));
-    }).catch(()=>{if(id===mid)list.replaceChildren(el('p',{class:'hint'},'CartoCiudad no responde ahora. Puedes continuar sin municipio.'))});
-  };
-  async function pickMuni(m){
-    list.replaceChildren(el('div',{class:'scan-line'},'Delimitando '+m.name+'…'));
-    let center=null,box=null;
-    try{const r=await fetch('/muni/find?id='+m.code+'&q='+encodeURIComponent(m.name),{cache:'no-store'});if(r.ok){const b=Regiones.bounds((await r.json()).geom);if(b){center=b.center;box=b.box}}}catch{}
-    zone={prov,provName:Regiones.province(prov).name,muni:m.name,code:m.code,box};
-    store(zoneKey,zone);d.close();
-    if(center&&Geo.valid(center.lat,center.lon)){
-      const w=box?Math.max((box[2]-box[0])*111320*Math.cos(center.lat*Math.PI/180),(box[3]-box[1])*110574)*1.15:4000;
-      origin=point={name:m.name,lat:center.lat,lon:center.lon};span=Math.min(36000,Math.max(900,w/Math.cos(center.lat*Math.PI/180)));
-    }
-    setLayers();render();vcToast('Ámbito: '+m.name);
-  }
-  showInfo();
-  $('zoneBody').replaceChildren(
-    el('p',{class:'zlead'},first?'Para empezar, dinos dónde buscas casa. Así filtramos las búsquedas y solo usamos las fuentes oficiales que existen en esa zona.':'Cambia la provincia y el municipio de búsqueda.'),
-    el('label',{class:'field'},el('span',{},'Provincia'),sel),
-    el('label',{class:'field'},el('span',{},'Municipio'),inp),list,info,
-    el('div',{class:'actions'},zone?button('Quitar filtro (toda España)',()=>{zone=null;store(zoneKey,null);d.close();setLayers();render()},'soft'):null,
-      button(first?'Explorar sin filtrar':'Cerrar',()=>{if(first)store(zoneKey,null);d.close()},'soft',{id:'zSkip'})));
-  if(!d.open)d.showModal();
-}
-$('zoneChip').onclick=()=>openZone(false);
 
 /* ───── Análisis del punto ─────
    A guarda las respuestas en bruto de cada fuente para el punto A.key. Al cambiar de punto se reinicia y
    cualquier respuesta tardía se descarta por número de secuencia. Los hechos se derivan siempre de A.raw. */
 let A={key:''},geom=null,seq=0;
-const show={parcel:true,buildings:true,pois:true};
+// Por defecto el visor muestra solo la ortofoto; parcela, edificios y servicios se añaden si la persona quiere.
+const show={parcel:false,buildings:false,pois:false};
 function resetAnalysis(){seq++;A={key:coord(point),at:{...point},started:false,raw:{},src:{},facade:null,unitPick:''}}
 async function getJson(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.json()}
 async function getText(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.text()}
 const ll=p=>'lat='+p.lat.toFixed(6)+'&lon='+p.lon.toFixed(6);
 const SOURCE_NAMES={rc:'Catastro · referencia por coordenadas',catastro:'Catastro · parcela y edificios INSPIRE',dnp:'Catastro · datos no protegidos',
   inund:'MITECO · SNCZI (inundación)',sismo:'IGN · peligrosidad sísmica',ruido:'MITECO · mapas estratégicos de ruido',radon:'CSN vía SIU · potencial de radón',
-  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',osm:'OpenStreetMap · Overpass API',
+  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',osm:'OpenStreetMap · Overpass API',wiki:'Wikipedia y Wikimedia Commons · geosearch',
   cv_plan:'ICV · planeamiento urbanístico',cv_patricova:'Generalitat Valenciana · PATRICOVA',cv_incendios:'ICV · incendios forestales',cv_lotup:'Generalitat Valenciana · LOTUP DA7'};
-const SECTION_SOURCES={inmueble:['rc','catastro','dnp'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
-const VISOR={rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
+const SECTION_SOURCES={inmueble:['rc','catastro','dnp'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['osm','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
+const VISOR={wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
   inund:'https://sig.mapama.gob.es/geoportal/',sismo:'https://www.ign.es/web/ign/portal/sis-peligrosidad-sismica',ruido:'https://sig.mapama.gob.es/geoportal/',
   radon:'https://www.csn.es/mapa-del-potencial-de-radon-en-espana',plan:'https://mapas.fomento.gob.es/VisorSIU/',suelo:'https://mapas.fomento.gob.es/VisorSIU/',sector:'https://mapas.fomento.gob.es/VisorSIU/',
   osm:'https://www.openstreetmap.org/',cv_plan:'https://visor.gva.es/visor/?capas=spaicv0702_plan_clasificacion',cv_patricova:'https://visor.gva.es/visor/',cv_incendios:'https://visor.gva.es/visor/',cv_lotup:'https://visor.gva.es/visor/'};
@@ -275,11 +207,18 @@ function analyze(){
   });
   run('sismo',async()=>{const r=Sources.parseInfo(await getText('/info?layer=sismo&'+ll(at)));if(!r.ok)throw Error();return r});
   run('ruido',async()=>{
-    const [ln,lden]=await Promise.all(['ln','lden'].map(k=>getText('/info?layer='+k+'&'+ll(at)).then(Sources.parseInfo).catch(()=>({ok:false,features:[]}))));
-    if(!ln.ok&&!lden.ok)throw Error();return {ln,lden};
+    // Cuatro radios por índice: la isófona más cercana y su distancia, también cuando la vivienda queda lejos.
+    const ring=(k,r)=>getText('/info?layer='+k+'&r='+r+'&'+ll(at)).then(Sources.parseInfo).catch(()=>({ok:false,features:[]}));
+    const [ln,lden]=await Promise.all(['ln','lden'].map(k=>Promise.all(Sources.RINGS.map(r=>ring(k,r)))));
+    if(![...ln,...lden].some(x=>x.ok))throw Error();return {ln,lden};
   });
   for(const k of ['radon','plan','suelo','sector'])run(k,async()=>{const r=Sources.parseIdentify(await getJson('/siu?layer='+k+'&'+ll(at)));if(!r.ok)throw Error();return r});
-  run('osm',async()=>Sources.parseOsm(await getJson('/osm?'+ll(at)),at),1);
+  run('osm',async()=>{const j=await getJson('/osm?'+ll(at));return Object.assign(Sources.parseOsm(j,at),{social:Social.osmCounts(j,at)})},1);
+  // Social sensing gratuito: artículos de Wikipedia y fotos de Commons geolocalizados alrededor.
+  run('wiki',async()=>{
+    const [wp,cm]=await Promise.all(['wp','commons'].map(k=>getJson('/wiki?site='+k+'&'+ll(at)).then(Social.geosearch).catch(()=>null)));
+    if(!wp&&!cm)throw Error();return {wp,commons:cm};
+  });
   if(Regiones.inValencia(at.lat,at.lon)){
     for(const k of ['cv_plan','cv_incendios','cv_lotup'])run(k,async()=>{const r=Sources.parseMapserver(await getText('/info?layer='+k+'&'+ll(at)));if(!r.ok)throw Error();return r});
     run('cv_patricova',async()=>{const r=Sources.parseIdentify(await getJson('/siu?layer=cv_patricova&'+ll(at)));if(!r.ok)throw Error();return r});
@@ -402,11 +341,17 @@ function buildFacts(){
       {source:'IGN · Norma sismorresistente NCSE-02',...S('sismo'),verify:'https://www.ign.es/web/ign/portal/sis-norma-sismorresistente',note:'Valor normativo por municipio para 500 años. La aplicación de la norma depende también del tipo de edificio.'});
   }else if(failed('sismo'))unavailable('riesgos','Peligrosidad sísmica','sismo');
   if(r.ruido){
+    const m=v=>v>=1000?(v/1000).toLocaleString('es-ES')+' km':v+' m';
     for(const [k,name,sub] of [['ln','Ln','noche'],['lden','Lden','día-tarde-noche']]){
-      const iso=EntornoVC.isofonas(r.ruido[k],k),dbs=iso.lineas.map(l=>l.db);
-      if(iso.estado==='isofonas'||iso.estado==='parcial')f('riesgos','Ruido '+name,'Isófonas de '+[...new Set(dbs)].sort((x,y)=>x-y).join(', ')+' dB '+name+' cerca del punto','modelo',
-        {source:'MITECO · mapas estratégicos de ruido ('+sub+')',...S('ruido'),verify:gfi(k,a.at)||VISOR.ruido,data:{lines:dbs},note:'Son líneas del mapa estratégico ('+[...new Set(iso.lineas.map(l=>l.emisor).filter(Boolean))].join(', ')+'). No es el nivel en tu fachada.'});
-      else if(iso.estado==='sin_coincidencias'||iso.estado==='sin_dato')f('riesgos','Ruido '+name,'Sin curvas en la consulta','desconocido',{source:'MITECO · mapas estratégicos de ruido ('+sub+')',...S('ruido'),verify:VISOR.ruido,note:'Puede no haber mapa para esta zona (cobertura parcial). No significa silencio.'});
+      const z=Sources.noiseRings(r.ruido[k],k),src={source:'MITECO · mapas estratégicos de ruido ('+sub+')',...S('ruido'),verify:gfi(k,a.at)||VISOR.ruido};
+      const scope='Los mapas estratégicos cubren grandes carreteras, ferrocarriles, aeropuertos y aglomeraciones de más de 100.000 habitantes; el ruido de calle, vecinos u ocio no está. ';
+      if(z.estado==='cerca'&&z.to===50)f('riesgos','Ruido '+name,'Isófonas de '+z.levels.join(', ')+' dB '+name+' a menos de 50 m','modelo',
+        {...src,data:{lines:z.levels,dist:[0,50]},note:'Líneas del mapa estratégico ('+(z.emitters.join(', ')||'emisor sin indicar')+'). La vivienda está junto a una zona cartografiada; el mapa no da el nivel exacto en tu fachada.'});
+      else if(z.estado==='cerca')f('riesgos','Ruido '+name,'Isófona más cercana: '+z.min+' dB '+name+' a '+(z.from?'entre '+m(z.from)+' y ':'menos de ')+m(z.to),'modelo',
+        {...src,data:{nearest:z.min,dist:[z.from,z.to],far:z.from>=250},note:'Hay mapa de ruido en la zona'+(z.emitters.length?' ('+z.emitters.join(', ')+')':'')+', pero ninguna isófona '+(z.from?'a menos de '+m(z.from):'en el punto')+'. '+
+          (z.from>=250?'Estar lejos de las isófonas indica que el ruido de esas fuentes en la vivienda es probablemente inferior a '+z.min+' dB '+name+', aunque el mapa no da el valor exacto. ':'')+scope});
+      else if(z.estado==='lejos')f('riesgos','Ruido '+name,'Ningún foco de ruido cartografiado a menos de '+m(z.to),'modelo',
+        {...src,data:{dist:[z.to,null],far:true},note:'Se ha revisado el mapa estratégico en '+m(z.to)+' a la redonda sin encontrar isófonas '+name+'. '+scope+'No significa silencio.'});
       else unavailable('riesgos','Ruido '+name,'ruido');
     }
   }else if(failed('ruido'))unavailable('riesgos','Ruido (Ln y Lden)','ruido');
@@ -470,6 +415,24 @@ function buildFacts(){
     const at=a.at,mapUrl='https://www.openstreetmap.org/#map=16/'+at.lat.toFixed(5)+'/'+at.lon.toFixed(5);
     f('entorno','Servicios cercanos','Consúltalos en el mapa de OpenStreetMap','desconocido',{source:SOURCE_NAMES.osm,at:s.osm.at,verify:mapUrl,data:{fallback:true},note:'El servicio Overpass (comunitario) no ha respondido tras dos intentos. Puedes reintentarlo o ver el mapa centrado en el punto.'});
   }
+  // Pulso social (social sensing con datos abiertos)
+  const soc=osm&&osm.ok&&osm.social,wk=r.wiki;
+  if(soc||wk){
+    const read=Social.read(soc||null,wk&&wk.wp,wk&&wk.commons),at=a.at;
+    const near='https://es.wikipedia.org/wiki/Especial:Cercano#/coord/'+at.lat.toFixed(5)+','+at.lon.toFixed(5);
+    const notes={vida:'Comercios y locales a pie de calle mapeados en OpenStreetMap. Indica actividad diurna; también más tránsito y carga y descarga.',
+      nocturno:'Bares, pubs y discotecas cercanos. Visita la calle un viernes por la noche: el ruido de ocio no está en los mapas oficiales.',
+      familias:'Colegios, escuelas infantiles y parques infantiles. Más vida familiar y también tráfico a la entrada y salida de clase.',
+      verde:'Parques, jardines e instalaciones deportivas mapeados en OpenStreetMap.',cultura:'Equipamientos culturales en OpenStreetMap.',
+      turismo:'Alojamientos turísticos en OpenStreetMap y fotos geolocalizadas subidas por la gente a Wikimedia Commons. Mucha actividad turística puede significar pisos turísticos, ruido y precios altos.',
+      interes:'Lugares con artículo en Wikipedia (patrimonio, hitos). Señal de interés histórico o cultural documentado.'};
+    for(const i of read.items)f('social',i.label,Social.LEVEL[i.level]+' · '+i.text,'colaborativo',
+      {source:i.source==='wikipedia'?'Wikipedia · geosearch':i.source==='commons'?'Wikimedia Commons · geosearch':i.source==='osm+commons'?'OpenStreetMap y Wikimedia Commons':SOURCE_NAMES.osm,
+        at:(s[i.source==='osm'?'osm':'wiki']||{}).at,verify:i.source==='osm'?'https://www.openstreetmap.org/#map=17/'+at.lat.toFixed(5)+'/'+at.lon.toFixed(5):near,
+        data:{key:i.key,level:i.level},note:notes[i.key]+(i.names&&i.names.length?' Más cercanos: '+i.names.join(', ')+'.':'')+' Mide actividad mapeada por la gente, no calidad ni seguridad.'});
+    if(read.profile)f('social','Perfil del barrio',read.profile,'calculo',{source:'Cálculo de VeriCasa sobre OpenStreetMap, Wikipedia y Commons',data:{profile:true},
+      note:'Resumen automático de los indicadores anteriores. Las zonas poco mapeadas en OpenStreetMap salen con menos actividad de la real.'});
+  }else if(failed('osm')&&failed('wiki'))unavailable('social','Pulso social del barrio','wiki');
   if(a.started)f('conectividad','Cobertura de fibra y móvil','Sin fuente abierta por dirección','desconocido',{note:'El Ministerio solo publica informes de cobertura agregados. Consulta a las operadoras con la dirección exacta.'});
   // Economía
   const e=economy();
@@ -519,7 +482,7 @@ function noteOf(){return notes[A.key]||{}}
 function setNote(k,v){const n={...noteOf(),[k]:v};notes[A.key]=n;const keys=Object.keys(notes);if(keys.length>60)delete notes[keys[0]];store(notesKey,notes)}
 
 /* ───── Panel por secciones ───── */
-const TABS=[['resumen','Resumen'],['inmueble','Inmueble'],['riesgos','Riesgos'],['entorno','Entorno'],['urbanismo','Urbanismo'],['economia','Economía'],['informe','Informe']];
+const TABS=[['resumen','Resumen'],['inmueble','Inmueble'],['riesgos','Riesgos'],['social','Social'],['entorno','Entorno'],['urbanismo','Urbanismo'],['economia','Economía'],['informe','Informe']];
 TABS.forEach(([k,label])=>{const b=button([icon(k),el('span',{},label)],()=>{tab=k;renderPanel();drawOverlay();$('tabs').scrollIntoView({block:'nearest'})});b.dataset.tab=k;b.setAttribute('role','tab');$('tabs').append(b)});
 const openFacts=new Set();
 function link(text,href){return el('a',{href,rel:'noopener'},text)}
@@ -603,6 +566,7 @@ function renderPanel(){
   }
   const busyAll=Object.values(A.src||{}).some(s=>s.status==='loading');
   $('map').classList.toggle('scanning',busyAll);
+  stage();
   const of=s=>facts.filter(f=>f.section===s),wOf=s=>warnings.filter(w=>w.section===s);
   const body=[];
   if(tab!=='economia'&&tab!=='informe'){const c=hero();if(c)body.push(c)}
@@ -619,7 +583,7 @@ function renderPanel(){
       const sc=scanning(Object.keys(SOURCE_NAMES));if(sc)body.push(sc);
       if(warnings.length)body.push(el('div',{class:'card'},el('h3',{},'Avisos y cruces entre fuentes'),warningList(warnings)));
     }
-    body.push(el('div',{class:'kicker'},'Secciones'),el('div',{class:'grid'},...[['inmueble','Inmueble'],['riesgos','Riesgos'],['entorno','Entorno'],['urbanismo','Urbanismo'],['economia','Economía'],['conectividad','Conectividad']].map(([k,t])=>sectionCard(k,t,facts))));
+    body.push(el('div',{class:'kicker'},'Secciones'),el('div',{class:'grid'},...[['inmueble','Inmueble'],['riesgos','Riesgos'],['social','Pulso social'],['entorno','Entorno'],['urbanismo','Urbanismo'],['economia','Economía'],['conectividad','Conectividad']].map(([k,t])=>sectionCard(k,t,facts))));
     body.push(zoneCard());
     if(A.started)body.push(el('div',{class:'card'},el('h3',{},'Estado de las fuentes'),sourcesStatus(Object.keys(SOURCE_NAMES))));
     body.push(el('details',{class:'card legend-levels'},el('summary',{},'Qué significa cada nivel'),
@@ -660,12 +624,24 @@ function renderPanel(){
     const misc=of('entorno').filter(f=>!Sources.categories.some(c=>f.label.startsWith(c[2])));
     const i=el('input',{type:'checkbox',checked:show.pois});i.onchange=()=>{show.pois=i.checked;drawOverlay()};
     const retry=A.src.osm&&A.src.osm.status==='error'?button('Reintentar OpenStreetMap',()=>{A.src.osm={status:'loading'};const a=A,id=seq;renderPanel();
-      getJson('/osm?'+ll(a.at)).then(j=>{if(id!==seq||a!==A)return;a.raw.osm=Sources.parseOsm(j,a.at);a.src.osm={status:'ok',at:new Date()};renderPanel();drawOverlay()})
+      getJson('/osm?'+ll(a.at)).then(j=>{if(id!==seq||a!==A)return;a.raw.osm=Object.assign(Sources.parseOsm(j,a.at),{social:Social.osmCounts(j,a.at)});a.src.osm={status:'ok',at:new Date()};renderPanel();drawOverlay()})
       .catch(()=>{if(id!==seq||a!==A)return;a.src.osm={status:'error',at:new Date()};renderPanel()})},'soft'):null;
     body.push(el('div',{class:'card'},el('h3',{},'Servicios cercanos'),factList(misc),...groups,scanning(['osm']),retry,
       el('div',{class:'toggles'},el('label',{class:'switch'},i,'Mostrar en el mapa')),
       el('p',{class:'hint'},'OpenStreetMap es colaborativo: comprueba horarios y servicios en los catálogos oficiales. Distancias en línea recta.')));
     body.push(sectionBlock('conectividad','Conectividad y transporte'));
+  }
+  if(tab==='social'){
+    const list=of('social').filter(f=>f.data&&f.data.key);
+    const prof=of('social').find(f=>f.data&&f.data.profile);
+    body.push(el('div',{class:'card pulse'},el('h3',{},'Pulso del barrio'),
+      el('p',{class:'hint'},'Social sensing con datos abiertos y gratuitos: lo que la gente mapea en OpenStreetMap, documenta en Wikipedia y fotografía en Wikimedia Commons.'),
+      prof?el('p',{class:'pprof'},prof.value):null,
+      ...list.map(f=>el('div',{class:'meter'},el('span',{class:'mlabel'},f.label),
+        el('span',{class:'mbar','aria-label':Social.LEVEL[f.data.level]},...[0,1,2,3].map(i=>el('i',{class:i<=f.data.level?'on':''}))),
+        el('span',{class:'mval'},Social.LEVEL[f.data.level]))),
+      scanning(['osm','wiki'])));
+    body.push(sectionBlock('social','Datos del pulso social'));
   }
   if(tab==='urbanismo')body.push(sectionBlock('urbanismo','Urbanismo'));
   if(tab==='economia')body.push(...economyForm(of('economia'),wOf('economia')));
@@ -814,6 +790,33 @@ function drawOverlay(){
   }
 }
 
+/* ───── Portada en 3D ─────
+   Lo primero que se ve de una dirección es su finca en 3D: ortofoto en el suelo y edificios del Catastro
+   extruidos por plantas. La ortofoto plana queda como segunda vista. */
+let view='3d',stage3d=null,heroKey='',spinOn=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stage(){
+  const is3d=view==='3d';
+  $('stage').hidden=!is3d;$('map').hidden=is3d;
+  $('vw3d').setAttribute('aria-pressed',String(is3d));$('vwmap').setAttribute('aria-pressed',String(!is3d));
+  if(!is3d){if(stage3d)stage3d.spin(false);return}
+  if(!stage3d)stage3d=View3D.create($('hero3d'),{interactive:false});
+  const key=coord(point)+'|'+(geom?geom.rc+':'+geom.parts.length:'')+'|'+old;
+  if(key!==heroKey){heroKey=key;stage3d.setScene(scene3d());stage3d.state.phi=36;stage3d.state.zoom=geom?1.35:1}
+  stage3d.spin(spinOn);$('spin').setAttribute('aria-pressed',String(spinOn));
+  const busy=A.started&&A.src.catastro&&A.src.catastro.status==='loading';
+  const target=geom&&geom.parts.some(p=>p.rc===geom.rc);
+  $('stage').classList.toggle('scanning',!!busy);
+  $('stageTag').replaceChildren(...(target?[el('b',{},'FINCA SELECCIONADA'),el('span',{},'Ref. catastral '+geom.rc)]:
+    busy?[el('b',{},'ESCANEANDO LA FINCA'),el('span',{},'Catastro · parcela y edificios')]:
+    A.started?[el('b',{},'SIN EDIFICIOS DEL CATASTRO'),el('span',{},'Solo ortofoto en este punto')]:[el('b',{},'BUSCA UNA DIRECCIÓN'),el('span',{},'Verás la finca en 3D')]));
+  $('stageNote').textContent=target?'Altura estimada: '+Solar.FLOOR+' m por planta (el Catastro no publica alturas). Ortofoto PNOA del IGN.':'Ortofoto PNOA del IGN.';
+}
+$('vw3d').onclick=()=>{view='3d';stage()};
+$('vwmap').onclick=()=>{view='map';stage()};
+$('spin').onclick=()=>{spinOn=!spinOn;stage()};
+$('open3d').onclick=()=>open3d();
+$('hero3d').onclick=()=>open3d();
+
 /* ───── Vista 3D y sol ───── */
 let v3=null,ground=null;
 function scene3d(){
@@ -877,12 +880,9 @@ function facadeReport(){
 }
 window.vcBack=()=>{
   if($('v3')&&$('v3').open){$('v3').close();return true}
-  if($('zone').open){$('zone').close();return true}
   if($('modal').open){$('modal').close();return true}
   if($('results').children.length){searchId++;$('results').replaceChildren();return true}
   if(tab!=='resumen'){tab='resumen';renderPanel();drawOverlay();return true}
   return false;
 };
-if(zone&&zone.box){const b=Regiones.bounds('X('+zone.box[0]+' '+zone.box[1]+','+zone.box[2]+' '+zone.box[3]+')');if(b){origin=point={name:zone.muni,lat:b.center.lat,lon:b.center.lon};span=Math.min(36000,Math.max(900,(zone.box[2]-zone.box[0])*111320*1.15))}}
 setLayers();render();
-if(localStorage.getItem(zoneKey)===null)openZone(true);

@@ -7,12 +7,12 @@ const Facts=(()=>{
     contrastado:{label:'Contrastado',short:'✓✓',text:'Dos fuentes oficiales independientes coinciden.'},
     oficial:{label:'Oficial en el punto',short:'✓',text:'Devuelto por un organismo oficial para este punto o esta referencia en esta consulta.'},
     modelo:{label:'Oficial · escala regional',short:'≈',text:'Fuente oficial, pero modelo o mapa a escala regional o municipal: no describe la finca concreta.'},
-    colaborativo:{label:'Colaborativo',short:'OSM',text:'OpenStreetMap: datos abiertos editados por voluntarios. Útiles, pero pueden estar incompletos o desactualizados.'},
+    colaborativo:{label:'Colaborativo',short:'◎',text:'OpenStreetMap, Wikipedia o Wikimedia Commons: datos abiertos aportados por voluntarios. Útiles, pero pueden estar incompletos o desactualizados.'},
     calculo:{label:'Cálculo de VeriCasa',short:'∑',text:'Calculado en el dispositivo a partir de otros datos, con hipótesis explícitas.'},
     supuesto:{label:'Supuesto editable',short:'?',text:'Valor por defecto o introducido por ti. No es un dato verificado.'},
     desconocido:{label:'Sin dato',short:'∅',text:'La fuente no respondió, no cubre la zona o no existe un servicio abierto.'}};
   const ORDER=['contrastado','oficial','modelo','colaborativo','calculo','supuesto','desconocido'];
-  const SECTIONS={inmueble:'Inmueble',riesgos:'Riesgos',entorno:'Entorno y servicios',conectividad:'Conectividad',urbanismo:'Urbanismo',economia:'Economía'};
+  const SECTIONS={inmueble:'Inmueble',riesgos:'Riesgos',social:'Pulso social',entorno:'Entorno y servicios',conectividad:'Conectividad',urbanismo:'Urbanismo',economia:'Economía'};
   function fact(section,label,value,level,src={}){
     if(!LEVELS[level])throw Error('Nivel desconocido '+level);
     return {section,label,value:String(value==null?'':value),level,source:src.source||'',query:src.query||'',verify:src.verify||'',

@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.4";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.5 (+https://github.com/cyanogre/GeoLumen)";
     private static final String CATASTRO = "https://ovc.catastro.meh.es/";
     /** Descarga una URL oficial ya construida aquí. Nunca recibe una URL del contenido web. */
     private static WebResourceResponse fetch(String path, String mime, int limit, int attempts) {
@@ -123,20 +123,8 @@ public final class MainActivity extends Activity {
         if (query == null || query.length()<3 || query.length()>160) return failed();
         String filter = "";
         if (muni != null && !muni.isEmpty()) { if (!placeName(muni)) return failed(); filter = "&municipio_filter=" + Uri.encode(muni); }
-        return fetch(CARTOCIUDAD + "candidates?q=" + Uri.encode(query) + "&limit=" + (filter.isEmpty() ? 5 : 8) + filter,
+        return fetch(CARTOCIUDAD + "candidates?q=" + Uri.encode(query) + "&limit=8" + filter,
             "application/json", 1000000, 1);
-    }
-    /** Municipios para el filtro inicial: candidatos de CartoCiudad; el cliente se queda con los de la provincia elegida. */
-    private static WebResourceResponse municipalities(Uri u) {
-        String query = u.getQueryParameter("q");
-        if (!placeName(query)) return failed();
-        return fetch(CARTOCIUDAD + "candidates?q=" + Uri.encode(query) + "&limit=15", "application/json", 1000000, 1);
-    }
-    /** Contorno del municipio elegido (código INE de 5 cifras) para centrar el mapa y descartar lo de fuera. */
-    private static WebResourceResponse municipality(Uri u) {
-        String id = u.getQueryParameter("id"), name = u.getQueryParameter("q");
-        if (id == null || !id.matches("\\d{5}") || !placeName(name)) return failed();
-        return fetch(CARTOCIUDAD + "find?q=" + Uri.encode(name) + "&type=Municipio&id=" + id, "application/json", 6000000, 1, 20000, "{");
     }
     /** Referencia catastral en un punto. Consulta_RCCOOR: CoorX es la longitud y CoorY la latitud. */
     private static WebResourceResponse reference(Uri u) {
@@ -207,9 +195,19 @@ public final class MainActivity extends Activity {
         double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
         if (layer == null || !spain(lat, lon) || (key.startsWith("cv_") && !valencia(lat, lon))) return failed();
         double[] m = mercator(lat, lon);
-        String bbox = String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f,%.2f", m[0] - 25, m[1] - 25, m[0] + 25, m[1] + 25);
+        // Ruido: radio de búsqueda opcional (50, 250, 1000 o 2500 m sobre el terreno) con BUFFER de 50 píxeles,
+        // para saber a qué distancia está la isófona más cercana en vez de decir solo «sin curvas en el punto».
+        String radius = u.getQueryParameter("r");
+        double half = 25;
+        String buffer = "";
+        if (radius != null) {
+            if (!(key.equals("ln") || key.equals("lden")) || !radius.matches("50|250|1000|2500")) return failed();
+            half = Integer.parseInt(radius) / Math.cos(Math.toRadians(lat)) * 1.01;
+            buffer = "&BUFFER=50";
+        }
+        String bbox = String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f,%.2f", m[0] - half, m[1] - half, m[0] + half, m[1] + half);
         return fetch(layer[0] + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=" + layer[1] + "&QUERY_LAYERS=" + layer[1]
-            + "&STYLES=&CRS=EPSG:3857&BBOX=" + bbox + "&WIDTH=101&HEIGHT=101&I=50&J=50&FEATURE_COUNT=" + layer[2] + "&INFO_FORMAT=text/plain",
+            + "&STYLES=&CRS=EPSG:3857&BBOX=" + bbox + "&WIDTH=101&HEIGHT=101&I=50&J=50&FEATURE_COUNT=" + layer[2] + buffer + "&INFO_FORMAT=text/plain",
             "text/plain", 600000, 2);
     }
     /** Identify del SIU (Ministerio de Vivienda) en el punto, sin geometría. */
@@ -228,6 +226,17 @@ public final class MainActivity extends Activity {
     private static final String[] OVERPASS = {"https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"};
     /** Servicios cercanos en OpenStreetMap: consulta Overpass fija; solo cambian las coordenadas validadas. */
+    /** Geosearch de Wikipedia (artículos a 1 km) o Wikimedia Commons (fotos a 500 m): rutas fijas, sin clave. */
+    private static WebResourceResponse wiki(Uri u) {
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        String site = String.valueOf(u.getQueryParameter("site"));
+        if (!spain(lat, lon) || !(site.equals("wp") || site.equals("commons"))) return failed();
+        String c = fixed(lat) + "%7C" + fixed(lon);
+        String url = site.equals("wp")
+            ? "https://es.wikipedia.org/w/api.php?action=query&list=geosearch&gsradius=1000&gslimit=50&format=json&gscoord=" + c
+            : "https://commons.wikimedia.org/w/api.php?action=query&list=geosearch&gsnamespace=6&gsradius=500&gslimit=500&format=json&gscoord=" + c;
+        return fetch(url, "application/json", 400000, 2, 15000, "{");
+    }
     private static WebResourceResponse osm(Uri u) {
         double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
         if (!spain(lat, lon)) return failed();
@@ -240,6 +249,13 @@ public final class MainActivity extends Activity {
             + "node(around:800," + c + ")[highway=bus_stop];"
             + "nwr(around:3000," + c + ")[railway~\"^(station|halt|tram_stop)$\"];"
             + "nwr(around:1200," + c + ")[leisure~\"^(park|garden|playground|sports_centre)$\"];"
+            // Pulso social: comercio, hostelería, ocio nocturno, alojamiento turístico y cultura, en radios cortos.
+            + "nwr(around:400," + c + ")[shop];"
+            + "nwr(around:400," + c + ")[amenity~\"^(restaurant|cafe|fast_food|ice_cream|bar|pub|nightclub|biergarten)$\"];"
+            + "nwr(around:500," + c + ")[tourism~\"^(hotel|hostel|guest_house|apartment|motel)$\"];"
+            + "nwr(around:1000," + c + ")[amenity~\"^(theatre|cinema|arts_centre|community_centre)$\"];"
+            + "nwr(around:1000," + c + ")[tourism~\"^(museum|gallery|attraction)$\"];"
+            + "nwr(around:600," + c + ")[leisure=pitch];"
             + ");out center meta qt;";
         // Overpass es un servicio comunitario con picos de carga: se prueba el principal y dos réplicas públicas fijas,
         // con más tiempo de lectura y comprobando que el cuerpo es JSON (las réplicas devuelven a veces HTML de error con 200).
@@ -381,8 +397,7 @@ public final class MainActivity extends Activity {
                 String mime;
                 switch (u.getPath()) {
                     case "/search": return candidates(u);
-                    case "/muni": return municipalities(u);
-                    case "/muni/find": return municipality(u);
+                    case "/wiki": return wiki(u);
                     case "/catastro/rc": return reference(u);
                     case "/catastro/parcel": return parcel(u);
                     case "/catastro/buildings": return buildings(u);
@@ -394,7 +409,7 @@ public final class MainActivity extends Activity {
                     case "/ui.css": mime="text/css"; break;
                     case "/geo.js": case "/app.js": case "/catastro.js": case "/solar.js": case "/view3d.js":
                     case "/sources.js": case "/facts.js": case "/economia.js": case "/pdf.js": case "/informe.js":
-                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js":
+                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js": case "/social.js":
                         mime="application/javascript"; break;
                     default: return failed();
                 }

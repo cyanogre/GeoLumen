@@ -43,6 +43,27 @@ const Sources=(()=>{
     }
     return {ok:true,features};
   }
+  /* Ruido por anillos: resultados de GetFeatureInfo con radio 50, 250, 1000 y 2500 m. Devuelve a qué distancia
+     aparece la primera isófona y con qué niveles. Una isófona lejana no da el nivel en la vivienda, pero sí indica
+     que no hay focos cartografiados cerca; «ninguna a 2,5 km» no es «sin mapa» ni «silencio». */
+  const RINGS=[50,250,1000,2500];
+  function noiseRings(results,index){
+    const levels=r=>r&&r.ok?r.features.map(f=>Number(f[index])).filter(v=>Number.isFinite(v)&&v>0):[];
+    let prev=0,okMax=0,anyOk=false;
+    for(let i=0;i<RINGS.length;i++){
+      const r=results[i];
+      if(!r||!r.ok){prev=RINGS[i];continue}
+      anyOk=true;
+      const lv=levels(r);
+      if(lv.length){
+        const emit=[...new Set(r.features.map(f=>f.tipo_emiso).filter(Boolean))];
+        return {estado:'cerca',from:i?(okMax||0):0,to:RINGS[i],levels:[...new Set(lv)].sort((a,b)=>a-b),min:Math.min(...lv),max:Math.max(...lv),emitters:emit};
+      }
+      okMax=RINGS[i];prev=RINGS[i];
+    }
+    if(!anyOk)return {estado:'error'};
+    return {estado:'lejos',to:okMax};
+  }
   /* GetFeatureInfo text/plain de MapServer (ICV): «Layer 'x'» y líneas «clave = 'valor'». */
   function parseMapserver(text){
     if(typeof text!=='string'||!/GetFeatureInfo results/.test(text))return {ok:false,features:[]};
@@ -101,6 +122,6 @@ const Sources=(()=>{
   // Minutos andando: distancia en línea recta × 1,3 de rodeo a 4,5 km/h. Es una estimación.
   const walk=m=>Math.max(1,Math.round(m*1.3/75));
   const osmUrl=ref=>/^(node|way|relation)\/\d+$/.test(ref)?'https://www.openstreetmap.org/'+ref:'';
-  return {parseDnp,sedeUrl,parseInfo,parseMapserver,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
+  return {parseDnp,sedeUrl,parseInfo,parseMapserver,noiseRings,RINGS,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
 })();
 if(typeof module!=='undefined')module.exports=Sources;
