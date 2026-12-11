@@ -60,7 +60,14 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.5 (+https://github.com/cyanogre/GeoLumen)";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.6 (+https://github.com/cyanogre/GeoLumen)";
+    /** Overpass y Wikimedia exigen un agente propio y descriptivo: rechazan (406) los que imitan a un navegador. */
+    private static final String BOT_UA = "VeriCasa/0.6 (app Android; +https://github.com/cyanogre/GeoLumen)";
+    private static String agent(String url) {
+        String h = Uri.parse(url).getHost();
+        if (h == null) return UA;
+        return h.contains("overpass") || h.equals("maps.mail.ru") || h.endsWith("wikipedia.org") || h.endsWith("wikimedia.org") ? BOT_UA : UA;
+    }
     private static final String CATASTRO = "https://ovc.catastro.meh.es/";
     /** Descarga una URL oficial ya construida aquí. Nunca recibe una URL del contenido web. */
     private static WebResourceResponse fetch(String path, String mime, int limit, int attempts) {
@@ -76,7 +83,7 @@ public final class MainActivity extends Activity {
                 c.setReadTimeout(readMs);
                 c.setInstanceFollowRedirects(false);
                 c.setRequestProperty("Accept", mime);
-                c.setRequestProperty("User-Agent", UA);
+                c.setRequestProperty("User-Agent", agent(path));
                 if (c.getResponseCode() != 200) continue;
                 try (InputStream input = c.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
                     byte[] chunk = new byte[8192];
@@ -224,7 +231,8 @@ public final class MainActivity extends Activity {
             + "&imageDisplay=1000,1000,96&returnGeometry=false&f=json", "application/json", 500000, 2);
     }
     private static final String[] OVERPASS = {"https://overpass-api.de/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"};
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"};
     /** Servicios cercanos en OpenStreetMap: consulta Overpass fija; solo cambian las coordenadas validadas. */
     /** Geosearch de Wikipedia (artículos a 1 km) o Wikimedia Commons (fotos a 500 m): rutas fijas, sin clave. */
     private static WebResourceResponse wiki(Uri u) {
@@ -237,11 +245,24 @@ public final class MainActivity extends Activity {
             : "https://commons.wikimedia.org/w/api.php?action=query&list=geosearch&gsnamespace=6&gsradius=500&gslimit=500&format=json&gscoord=" + c;
         return fetch(url, "application/json", 400000, 2, 15000, "{");
     }
+    /** Overpass responde a veces 200 con JSON vacío y un "remark" de error (tiempo o memoria agotados): no vale. */
+    private static boolean overpassOk(WebResourceResponse r) {
+        try (InputStream in = r.getData(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) != -1) out.write(b, 0, n);
+            byte[] all = out.toByteArray();
+            String tail = new String(all, Math.max(0, all.length - 800), Math.min(800, all.length), StandardCharsets.UTF_8);
+            if (tail.contains("\"remark\"") && tail.contains("error")) return false;
+            r.setData(new ByteArrayInputStream(all));
+            return true;
+        } catch (IOException e) { return false; }
+    }
     private static WebResourceResponse osm(Uri u) {
         double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
         if (!spain(lat, lon)) return failed();
         String c = fixed(lat) + "," + fixed(lon);
-        String q = "[out:json][timeout:25][maxsize:8000000];("
+        String q = "[out:json][timeout:25];("
             + "nwr(around:8000," + c + ")[amenity=hospital];"
             + "nwr(around:1500," + c + ")[amenity~\"^(clinic|doctors|pharmacy|school|kindergarten|college|university|marketplace|library|police|fire_station|post_office|bank)$\"];"
             + "nwr(around:1500," + c + ")[healthcare~\"^(centre|hospital)$\"];"
@@ -259,9 +280,11 @@ public final class MainActivity extends Activity {
             + ");out center meta qt;";
         // Overpass es un servicio comunitario con picos de carga: se prueba el principal y dos réplicas públicas fijas,
         // con más tiempo de lectura y comprobando que el cuerpo es JSON (las réplicas devuelven a veces HTML de error con 200).
-        for (String host : OVERPASS) {
-            WebResourceResponse r = fetch(host + "?data=" + Uri.encode(q), "application/json", 6000000, 1, 30000, "{");
-            if (r.getStatusCode() == 200) return r;
+        // Si el principal está saturado (429/504) se prueba una réplica y se vuelve a él tras una pausa corta.
+        for (int i = 0; i < OVERPASS.length; i++) {
+            if (i == 2) try { Thread.sleep(2500); } catch (InterruptedException e) { return failed(); }
+            WebResourceResponse r = fetch(OVERPASS[i] + "?data=" + Uri.encode(q), "application/json", 6000000, 1, 30000, "{");
+            if (r.getStatusCode() == 200 && overpassOk(r)) return r;
         }
         return failed();
     }
