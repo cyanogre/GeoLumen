@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+android {
+    namespace 'es.cyanogre.vericasa'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'es.cyanogre.vericasa'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://www.ign.es https://gis.miteco.gob.es; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>VeriCasa</title>
+<link rel="stylesheet" href="ui.css">
+<script defer src="geo.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#13463f"/><path d="M8 18L20 8L32 18V31H8Z" fill="#eaffce"/><path d="M14 21l4 4 8-9" stroke="#13463f" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none"/></svg>VeriCasa</div>
+<button id="saved">Guardados <b id="count">0</b></button></header>
+<main>
+<form id="search">
+<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
+<input type="search" maxlength="160" id="query" placeholder="Dirección o latitud, longitud" aria-label="Buscar dirección o coordenadas" required>
+<button class="solid">Buscar</button>
+</form>
+<div id="results" aria-live="polite"></div>
+<div class="title"><div><small id="kind">Explorar el entorno</small><h1 id="name">València</h1></div>
+<button id="save">＋ Guardar</button></div>
+<div id="detail"></div>
+<div id="map">
+<div id="images"></div>
+<div id="target"></div>
+<div class="zoom"><button id="plus" aria-label="Acercar">+</button><button id="minus" aria-label="Alejar">−</button></div>
+<button id="home">Centrar</button>
+<div class="year"><button id="now" aria-pressed="true">Actual</button><button id="past" aria-pressed="false">1956–57</button></div>
+<div id="credits">© IGN · PNOA / MITECO</div>
+</div>
+<div id="status" role="status"></div>
+<section>
+<div class="bar"><h2>Capas del mapa</h2><button id="help">Cómo leerlo</button></div>
+<div id="layers"></div>
+<p id="info"></p>
+<label>Opacidad <input type="range" min="0" max="100" value="65" id="opacity"><output id="percent">65 %</output></label>
+</section>
+<p class="notice">Consulta visual orientativa. Una zona sin color puede carecer de cobertura. Para comprobar una parcela hace falta contrastar sus límites con la cartografía oficial.</p>
+<button id="privacy">Fuentes y privacidad</button>
+</main>
+<dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><button id="close">Cerrar</button></div><div id="body"></div></dialog>
+</body></html>
