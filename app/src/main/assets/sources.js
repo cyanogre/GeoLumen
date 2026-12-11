@@ -1,0 +1,95 @@
+'use strict';
+/* Lectores puros de las fuentes externas. Contratos comprobados el 2026-12-11:
+   - Catastro Consulta_DNPRC (JSON): un inmueble ("bico") o lista de inmuebles ("lrcdnp"). Datos no protegidos:
+     uso, superficie construida, año, coeficiente y localización interior. Nunca titulares.
+   - MITECO / IGN GetFeatureInfo en text/plain: bloques "clave = valor" o "no features were found".
+   - SIU (Ministerio de Vivienda, ArcGIS identify JSON): results[].attributes.
+   - Overpass API (OpenStreetMap, JSON): elements[] con lat/lon o center, tags y timestamp. */
+const Sources=(()=>{
+  const rcOf=rc=>rc?(rc.pc1||'')+(rc.pc2||'')+(rc.car||'')+(rc.cc1||'')+(rc.cc2||''):'';
+  const num=v=>{const n=Number(String(v==null?'':v).replace(/\./g,'').replace(',','.'));return Number.isFinite(n)?n:null};
+  function unitFrom(o){
+    const d=o.dt||{},lo=d.locs&&d.locs.lous&&d.locs.lous.lourb||{},dir=lo.dir||{},li=lo.loint||{},e=o.debi||{};
+    return {rc:rcOf(o.rc||o.idbi&&o.idbi.rc),uso:e.luso||'',superficie:num(e.sfc),coef:e.cpt||'',year:num(e.ant),
+      street:[dir.tv,dir.nv].filter(Boolean).join(' '),number:dir.pnp||'',
+      floor:li.pt||'',door:li.pu||'',stair:li.es||'',province:d.np||'',town:d.nm||'',postal:lo.dp||'',
+      provinceCode:d.loine&&d.loine.cp||'',address:o.ldt||''};
+  }
+  function parseDnp(json){
+    const r=json&&json.consulta_dnprcResult;
+    if(!r)return {ok:false,error:'Respuesta no reconocida'};
+    if(r.lerr&&r.lerr.length)return {ok:false,error:r.lerr[0].des||'Sin datos'};
+    if(r.bico){
+      const b=r.bico,u=unitFrom(b.bi);
+      u.address=b.bi.ldt||u.address;
+      return {ok:true,unit:u,finca:{type:b.finca&&b.finca.ltp||'',surface:num(b.finca&&b.finca.dff&&b.finca.dff.ss),
+        viewer:b.finca&&b.finca.infgraf&&b.finca.infgraf.igraf||''},
+        constructions:(b.lcons||[]).map(c=>({use:c.lcd||'',type:c.dvcons&&c.dvcons.dtip||'',surface:num(c.dfcons&&c.dfcons.stl),
+          floor:c.dt&&c.dt.lourb&&c.dt.lourb.loint&&c.dt.lourb.loint.pt||''}))};
+    }
+    const list=r.lrcdnp&&r.lrcdnp.rcdnp;
+    if(list&&list.length)return {ok:true,units:list.map(unitFrom)};
+    return {ok:false,error:'Sin inmuebles'};
+  }
+  // Enlace oficial de la Sede para verificar a mano. Solo se acepta el host y la ruta de cartografía de la Sede.
+  const sedeUrl=v=>/^https:\/\/www1\.sedecatastro\.gob\.es\/Cartografia\/mapa\.aspx\?[\w=&]+$/.test(v||'')?v:'';
+  function parseInfo(text){
+    if(typeof text!=='string'||!/Results for FeatureType/.test(text))return {ok:/no features were found/i.test(text||''),features:[]};
+    const features=[];
+    for(const block of text.split(/-{10,}/)){
+      const f={};
+      for(const line of block.split('\n')){const m=line.match(/^\s*([\w.]+)\s*=\s*(.*)$/);if(m&&!/^\[GEOMETRY/.test(m[2]))f[m[1]]=m[2].trim()}
+      if(Object.keys(f).length)features.push(f);
+    }
+    return {ok:true,features};
+  }
+  function parseIdentify(json){
+    if(!json||!Array.isArray(json.results))return {ok:false,features:[]};
+    return {ok:true,features:json.results.map(r=>r.attributes||{})};
+  }
+  // Categorías de servicios a partir de etiquetas OSM. El orden importa: la primera que encaja gana.
+  const categories=[
+    ['salud','hospital','Hospital',t=>t.amenity==='hospital'||t.healthcare==='hospital'],
+    ['salud','centro','Centro de salud o consultorio',t=>t.amenity==='clinic'||t.amenity==='doctors'||t.healthcare==='centre'],
+    ['salud','farmacia','Farmacia',t=>t.amenity==='pharmacy'],
+    ['educacion','infantil','Escuela infantil',t=>t.amenity==='kindergarten'],
+    ['educacion','colegio','Colegio o instituto',t=>t.amenity==='school'],
+    ['educacion','superior','Universidad o FP superior',t=>t.amenity==='university'||t.amenity==='college'],
+    ['compras','super','Supermercado',t=>t.shop==='supermarket'],
+    ['compras','proximidad','Comercio de proximidad',t=>['convenience','bakery','greengrocer','butcher'].includes(t.shop)||t.amenity==='marketplace'],
+    ['compras','centro','Centro comercial',t=>t.shop==='mall'],
+    ['transporte','tren','Tren, metro o tranvía',t=>['station','halt','tram_stop'].includes(t.railway)||t.public_transport==='station'],
+    ['transporte','bus','Parada de autobús',t=>t.highway==='bus_stop'],
+    ['servicios','seguridad','Policía o bomberos',t=>t.amenity==='police'||t.amenity==='fire_station'],
+    ['servicios','correos','Oficina de correos',t=>t.amenity==='post_office'],
+    ['servicios','banco','Banco o cajero',t=>t.amenity==='bank'||t.amenity==='atm'],
+    ['servicios','biblioteca','Biblioteca',t=>t.amenity==='library'],
+    ['ocio','parque','Parque o jardín',t=>t.leisure==='park'||t.leisure==='garden'],
+    ['ocio','juegos','Parque infantil',t=>t.leisure==='playground'],
+    ['ocio','deporte','Instalación deportiva',t=>t.leisure==='sports_centre'||t.leisure==='pitch'&&t.access!=='private']];
+  const groups={salud:'Sanidad',educacion:'Educación',compras:'Compras',transporte:'Transporte público',servicios:'Servicios',ocio:'Zonas verdes y ocio'};
+  function distance(a,b){
+    const R=6371008.8,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;
+    const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+  function parseOsm(json,at){
+    if(!json||!Array.isArray(json.elements))return {ok:false,items:[]};
+    const items=[];
+    for(const e of json.elements){
+      const lat=e.lat!=null?e.lat:e.center&&e.center.lat,lon=e.lon!=null?e.lon:e.center&&e.center.lon,t=e.tags||{};
+      if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
+      const c=categories.find(k=>k[3](t));
+      if(!c)continue;
+      items.push({group:c[0],kind:c[1],label:c[2],name:t.name||t.ref||'',osm:e.type+'/'+e.id,
+        lat,lon,edited:e.timestamp?e.timestamp.slice(0,10):'',distance:distance(at,{lat,lon})});
+    }
+    items.sort((a,b)=>a.distance-b.distance);
+    return {ok:true,items};
+  }
+  // Minutos andando: distancia en línea recta × 1,3 de rodeo a 4,5 km/h. Es una estimación.
+  const walk=m=>Math.max(1,Math.round(m*1.3/75));
+  const osmUrl=ref=>/^(node|way|relation)\/\d+$/.test(ref)?'https://www.openstreetmap.org/'+ref:'';
+  return {parseDnp,sedeUrl,parseInfo,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
+})();
+if(typeof module!=='undefined')module.exports=Sources;

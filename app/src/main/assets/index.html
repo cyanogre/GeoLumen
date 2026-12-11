@@ -3,12 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://www.ign.es https://gis.miteco.gob.es https://ovc.catastro.meh.es; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://www.ign.es https://gis.miteco.gob.es https://ovc.catastro.meh.es https://mapas.fomento.gob.es; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>VeriCasa</title>
 <link rel="stylesheet" href="ui.css">
 <script defer src="geo.js"></script>
 <script defer src="catastro.js"></script>
 <script defer src="solar.js"></script>
+<script defer src="sources.js"></script>
+<script defer src="facts.js"></script>
+<script defer src="economia.js"></script>
 <script defer src="view3d.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -36,13 +39,15 @@
 <div id="credits">© IGN · PNOA / MITECO</div>
 </div>
 <div id="status" role="status"></div>
-<details id="sheet" open><summary><h2>Ficha del punto</h2><span>Catastro · 3D · sol</span></summary><div id="sheetBody" aria-live="polite"></div></details>
+
 <section>
 <div class="bar"><h2>Capas del mapa</h2><button id="help">Cómo leerlo</button></div>
 <div id="layers"></div>
 <p id="info"></p>
 <label>Opacidad <input type="range" min="0" max="100" value="65" id="opacity"><output id="percent">65 %</output></label>
 </section>
+<nav id="tabs" role="tablist" aria-label="Secciones"></nav>
+<div id="panel" aria-live="polite"></div>
 <p class="notice">Consulta visual orientativa. Una zona sin color puede carecer de cobertura. Para comprobar una parcela hace falta contrastar sus límites con la cartografía oficial.</p>
 <button id="privacy">Fuentes y privacidad</button>
 </main>
@@ -58,4 +63,5 @@
 <div id="facadeOut"></div>
 <p id="v3note" class="hint"></p>
 </dialog>
+<div id="printable" aria-hidden="true"></div>
 </body></html>

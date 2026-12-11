@@ -1,0 +1,7 @@
+{"version":0.6,"elements":[
+{"type":"node","id":1,"lat":40.0010,"lon":-2.9998,"timestamp":"2025-03-01T10:00:00Z","tags":{"amenity":"pharmacy","name":"Farmacia Sintética"}},
+{"type":"way","id":2,"center":{"lat":40.0200,"lon":-2.9998},"timestamp":"2018-01-01T10:00:00Z","tags":{"amenity":"hospital","name":"Hospital Sintético"}},
+{"type":"node","id":3,"lat":40.0030,"lon":-2.9990,"timestamp":"2024-06-01T10:00:00Z","tags":{"amenity":"school","name":"Colegio Sintético"}},
+{"type":"node","id":4,"lat":40.0004,"lon":-2.9995,"timestamp":"2024-06-01T10:00:00Z","tags":{"highway":"bus_stop","name":"Parada 1"}},
+{"type":"node","id":5,"lat":40.0008,"lon":-3.0001,"timestamp":"2024-06-01T10:00:00Z","tags":{"shop":"supermarket","name":"Súper Sintético"}},
+{"type":"node","id":6,"lat":40.0002,"lon":-2.9998,"tags":{"amenity":"bench"}}]}

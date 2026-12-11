@@ -1,0 +1,10 @@
+Results for FeatureType 'workspaces/agua:Zi_laminas_q100':
+--------------------------------------------
+id_zona = ES000_T100_SINTETICO
+tipo_zona = Q Periodo de retorno T100
+rio = Arroyo Sintético
+hipotesis = Q100 régimen natural
+documento = Estudio sintético de pruebas
+fecha_apro = 2020-02-13T23:00:00Z
+the_geom = [GEOMETRY (MultiPolygon) with 120 points]
+--------------------------------------------

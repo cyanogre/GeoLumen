@@ -135,13 +135,94 @@ public final class MainActivity extends Activity {
             + fixed(lat - dLat) + "," + fixed(lon - dLon) + "," + fixed(lat + dLat) + "," + fixed(lon + dLon)
             + "&srsname=EPSG::4326", "text/xml", 8000000, 2);
     }
+    /** Datos no protegidos de un inmueble o lista de inmuebles de la parcela. Nunca titulares. */
+    private static WebResourceResponse dnp(Uri u) {
+        String rc = u.getQueryParameter("rc");
+        if (rc == null || !rc.matches("[0-9A-Z]{14}([0-9A-Z]{6})?")) return failed();
+        return fetch(CATASTRO + "OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?RefCat=" + rc,
+            "application/json", 2000000, 2);
+    }
+    private static final java.util.Map<String, String[]> INFO = new java.util.HashMap<>();
+    private static final java.util.Map<String, String> SIU = new java.util.HashMap<>();
+    static {
+        String miteco = "https://gis.miteco.gob.es/geoserver/wms", ign = "https://www.ign.es/wms-inspire/geofisica";
+        for (String t : new String[]{"10", "50", "100", "500"}) INFO.put("t" + t, new String[]{miteco, "agua:Zi_laminas_q" + t});
+        INFO.put("zfp", new String[]{miteco, "agua:ZI_Laminas_ZFP"});
+        INFO.put("costa", new String[]{miteco, "costas:zim_laminas_q500"});
+        INFO.put("sismo", new String[]{ign, "HazardArea2015.Int475"});
+        SIU.put("radon", "Potencial_riesgo_de_rad%C3%B3n");
+        SIU.put("suelo", "CLASES_DE_SUELO");
+        SIU.put("plan", "Planeamiento_Vigente");
+        SIU.put("sector", "%C3%81mbitos_o_Sectores");
+    }
+    private static double[] mercator(double lat, double lon) {
+        double r = 6378137.0;
+        return new double[]{r * Math.toRadians(lon), r * Math.log(Math.tan(Math.PI / 4 + Math.toRadians(lat) / 2))};
+    }
+    /** GetFeatureInfo en el píxel central de un recuadro de 50 m: capas fijas, texto plano con atributos del estudio. */
+    private static WebResourceResponse info(Uri u) {
+        String[] layer = INFO.get(String.valueOf(u.getQueryParameter("layer")));
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (layer == null || !spain(lat, lon)) return failed();
+        double[] m = mercator(lat, lon);
+        String bbox = String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f,%.2f", m[0] - 25, m[1] - 25, m[0] + 25, m[1] + 25);
+        return fetch(layer[0] + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=" + layer[1] + "&QUERY_LAYERS=" + layer[1]
+            + "&STYLES=&CRS=EPSG:3857&BBOX=" + bbox + "&WIDTH=101&HEIGHT=101&I=50&J=50&FEATURE_COUNT=3&INFO_FORMAT=text/plain",
+            "text/plain", 300000, 2);
+    }
+    /** Identify del SIU (Ministerio de Vivienda) en el punto, sin geometría. */
+    private static WebResourceResponse siu(Uri u) {
+        String service = SIU.get(String.valueOf(u.getQueryParameter("layer")));
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (service == null || !spain(lat, lon)) return failed();
+        double[] m = mercator(lat, lon);
+        String p = String.format(java.util.Locale.ROOT, "%.2f,%.2f", m[0], m[1]);
+        String extent = String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f,%.2f", m[0] - 500, m[1] - 500, m[0] + 500, m[1] + 500);
+        return fetch("https://mapas.fomento.gob.es/arcgis/rest/services/SIU/" + service + "/MapServer/identify?geometry=" + p
+            + "&geometryType=esriGeometryPoint&sr=3857&layers=all&tolerance=1&mapExtent=" + extent
+            + "&imageDisplay=1000,1000,96&returnGeometry=false&f=json", "application/json", 500000, 2);
+    }
+    /** Servicios cercanos en OpenStreetMap: consulta Overpass fija; solo cambian las coordenadas validadas. */
+    private static WebResourceResponse osm(Uri u) {
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (!spain(lat, lon)) return failed();
+        String c = fixed(lat) + "," + fixed(lon);
+        String q = "[out:json][timeout:25];("
+            + "nwr(around:8000," + c + ")[amenity=hospital];"
+            + "nwr(around:2000," + c + ")[amenity~\"^(clinic|doctors|pharmacy|school|kindergarten|college|university|marketplace|library|police|fire_station|post_office|bank)$\"];"
+            + "nwr(around:2000," + c + ")[healthcare~\"^(centre|hospital)$\"];"
+            + "nwr(around:1200," + c + ")[shop~\"^(supermarket|convenience|bakery|greengrocer|butcher|mall)$\"];"
+            + "node(around:800," + c + ")[highway=bus_stop];"
+            + "nwr(around:3000," + c + ")[railway~\"^(station|halt|tram_stop)$\"];"
+            + "nwr(around:1200," + c + ")[leisure~\"^(park|garden|playground|sports_centre)$\"];"
+            + ");out center meta qt;";
+        return fetch("https://overpass-api.de/api/interpreter?data=" + Uri.encode(q), "application/json", 6000000, 1);
+    }
     /** Enlaces externos permitidos: se abren en el navegador del sistema, nunca dentro de la app. */
+    private static final String[] OFFICIAL = {".gob.es", ".gva.es", ".juntadeandalucia.es", ".jcyl.es", ".comunidad.madrid",
+        ".gencat.cat", ".euskadi.eus", ".navarra.es", ".xunta.gal", ".carm.es", ".caib.es", ".gobiernodecanarias.org",
+        ".aragon.es", ".larioja.org", ".asturias.es", ".cantabria.es", ".castillalamancha.es", ".juntaex.es", ".csn.es",
+        ".ign.es", ".miteco.gob.es", ".catastro.hacienda.gob.es"};
     private static boolean external(Uri u) {
-        if (!"https".equals(u.getScheme())) return false;
-        String host = u.getHost(), path = u.getPath() == null ? "" : u.getPath();
-        return ("www.csn.es".equals(host) && path.startsWith("/mapa-del-potencial-de-radon"))
-            || ("www1.sedecatastro.gob.es".equals(host) && path.startsWith("/CYCBienInmueble/"))
-            || ("www.ign.es".equals(host) && path.startsWith("/web/"));
+        if (!"https".equals(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) return false;
+        String host = "." + u.getHost().toLowerCase(java.util.Locale.ROOT);
+        if (".www.openstreetmap.org".equals(host)) return u.getPath() != null && u.getPath().matches("/(node|way|relation)/\\d+");
+        for (String suffix : OFFICIAL) if (host.endsWith(suffix)) return true;
+        return false;
+    }
+    /** Imprimir o guardar en PDF el informe: la página se pide a sí misma /print; no hay puente JavaScript. */
+    private void print() {
+        android.print.PrintManager pm = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+        if (pm != null) pm.print("VeriCasa informe", view.createPrintDocumentAdapter("VeriCasa-informe"),
+            new android.print.PrintAttributes.Builder().build());
+    }
+    private void share(String text) {
+        if (text == null || text.isEmpty() || text.length() > 20000) return;
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Informe VeriCasa");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, text);
+        startActivity(android.content.Intent.createChooser(send, "Compartir informe"));
     }
     /** Atrás cierra primero diálogos y resultados de la página; si no queda nada que cerrar, sale. */
     private void back() {
@@ -155,6 +236,9 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() { back(); }
     private final class Client extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
+            Uri target = r.getUrl();
+            if (target.toString().startsWith(ORIGIN + "print")) { print(); return true; }
+            if (target.toString().startsWith(ORIGIN + "share")) { share(target.getQueryParameter("text")); return true; }
             if (external(r.getUrl())) {
                 try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, r.getUrl())); }
                 catch (android.content.ActivityNotFoundException ignored) { }
@@ -166,7 +250,9 @@ public final class MainActivity extends Activity {
             if (!"https".equals(u.getScheme()) || !"GET".equals(r.getMethod())) return failed();
             String host=u.getHost();
             if ("www.ign.es".equals(host) || "gis.miteco.gob.es".equals(host)
-                || ("ovc.catastro.meh.es".equals(host) && "/cartografia/INSPIRE/spadgcwms.aspx".equals(u.getPath())))
+                || ("ovc.catastro.meh.es".equals(host) && "/cartografia/INSPIRE/spadgcwms.aspx".equals(u.getPath()))
+                || ("mapas.fomento.gob.es".equals(host) && u.getPath() != null
+                    && u.getPath().startsWith("/arcgis/rest/services/SIU/") && u.getPath().endsWith("/MapServer/export")))
                 return r.isForMainFrame() ? failed() : null;
             if (!u.toString().startsWith(ORIGIN)) return failed();
             try {
@@ -176,9 +262,14 @@ public final class MainActivity extends Activity {
                     case "/catastro/rc": return reference(u);
                     case "/catastro/parcel": return parcel(u);
                     case "/catastro/buildings": return buildings(u);
+                    case "/catastro/dnp": return dnp(u);
+                    case "/info": return info(u);
+                    case "/siu": return siu(u);
+                    case "/osm": return osm(u);
                     case "/index.html": mime="text/html"; break;
                     case "/ui.css": mime="text/css"; break;
                     case "/geo.js": case "/app.js": case "/catastro.js": case "/solar.js": case "/view3d.js":
+                    case "/sources.js": case "/facts.js": case "/economia.js":
                         mime="application/javascript"; break;
                     default: return failed();
                 }
