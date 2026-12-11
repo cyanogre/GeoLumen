@@ -8,18 +8,20 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
 const mime={html:'text/html',css:'text/css',js:'application/javascript'};
 const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoor:1},coordenadas:{coord:[{pc:{pc1:rc.slice(0,7),pc2:rc.slice(7,14)},geo:{xcen:lon,ycen:lat},ldt:'CL FICTICIA 1'}]}}});
 (async()=>{
-  const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:412,height:915},locale:'es-ES'});
+  const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:412,height:915},locale:'es-ES',reducedMotion:'reduce'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let mode={},calls=[];
-  const reset=()=>{mode={rc:'ok',coordRc:'0000001AA0000A',delay:0,down:false,slowLat:null,valencia:false}};reset();
+  const reset=()=>{mode={rc:'ok',coordRc:'0000001AA0000A',delay:0,down:false,slowLat:null,valencia:false,portales:false}};reset();
   const VAL={address:'CALLE SINTÉTICA 3',muni:'Paiporta',province:'Valencia',provinceCode:'46',muniCode:'46186',lat:39.428,lng:-0.418,refCatastral:''};
   await page.route('**/*',async route=>{
     const u=new URL(route.request().url()),p=u.pathname;calls.push(p+u.search);
     if(u.host!=='vericasa.invalid')return route.fulfill({status:200,contentType:'image/png',body:png});
     const json=b=>route.fulfill({contentType:'application/json',body:b}),text=b=>route.fulfill({contentType:'text/plain',body:b});
     const slow=mode.slowLat&&u.searchParams.get('lat')&&Math.abs(Number(u.searchParams.get('lat'))-mode.slowLat)<1e-6;
-    if(mode.down&&/^\/(catastro|info|siu|osm|wiki)/.test(p))return route.fulfill({status:503,body:'{}'});
+    if(mode.down&&/^\/(catastro|info|siu|osm|wiki|ine)/.test(p))return route.fulfill({status:503,body:'{}'});
     if((mode.delay||slow)&&/^\/(catastro|info|siu|osm|wiki)/.test(p))await new Promise(r=>setTimeout(r,slow?1500:mode.delay));
+    if(p==='/search'){mode.lastQ=u.searchParams.get('q');if(mode.portales)return json(JSON.stringify([{address:'CALLE FICTICIA 3, Pueblo de Prueba',tip_via:'CALLE',portalNumber:3,type:'portal',muni:'Pueblo de Prueba',province:'Valencia',provinceCode:'46',muniCode:'46999',lat:40.0006,lng:-2.9994,refCatastral:'0000002BB0000B'}]))}
+    if(p==='/cee'){mode.ceeAsked=u.searchParams.get('rc')+'|'+u.searchParams.get('prov');return json(fx('cee-gva.json'))}
     if(p==='/search')return json(JSON.stringify(mode.valencia?[VAL]:[{address:'CALLE FICTICIA 1',muni:'Pueblo de Prueba',province:'Madrid',provinceCode:'28',muniCode:'28900',lat:40.0002,lng:-2.9998,refCatastral:'0000001AA0000A0002YY'},{address:'Sin coordenadas'}]));
     if(p==='/catastro/rc'){
       if(mode.rc==='none')return json(JSON.stringify({Consulta_RCCOORResult:{control:{cuerr:1},lerr:[{cod:'16',des:'PARA ESAS COORDENADAS NO HAY REFERENCIA DISPONIBLE'}]}}));
@@ -27,7 +29,7 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     }
     if(p==='/catastro/parcel')return route.fulfill({contentType:'text/xml',body:fx('parcela-hueco.xml')});
     if(p==='/catastro/buildings')return route.fulfill({contentType:'text/xml',body:fx('edificios.xml')});
-    if(p==='/catastro/dnp')return json(fx(u.searchParams.get('rc').length===20?'dnp-inmueble.json':'dnp-lista.json'));
+    if(p==='/catastro/dnp'){const rc=u.searchParams.get('rc');mode.unitAsked=rc;return json(fx(rc.length===20?'dnp-inmueble.json':rc.startsWith('0000002')?'dnp-portales.json':'dnp-lista.json'))}
     if(p==='/info'){
       const l=u.searchParams.get('layer'),r=Number(u.searchParams.get('r'));
       if(l.startsWith('cv_'))return text(fx('icv-'+l.slice(3)+'.txt'));
@@ -37,6 +39,7 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     if(p==='/siu'){const l=u.searchParams.get('layer');return json(l==='sector'?'{"results":[]}':l==='cv_patricova'?fx('patricova.json'):fx('siu-'+l+'.json'))}
     if(p==='/osm')return json(fx('osm.json'));
     if(p==='/wiki')return json(fx(u.searchParams.get('site')==='wp'?'wiki-wp.json':'wiki-commons.json'));
+    if(p==='/ine')return json(fx('ine.json'));
     const f=p.slice(1),ext=f.split('.').pop();
     if(!fs.existsSync(path.join(root,f)))return route.fulfill({status:404});
     return route.fulfill({contentType:mime[ext],body:fs.readFileSync(path.join(root,f))});
@@ -92,13 +95,16 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   assert.ok(calls.some(c=>/\/info\?layer=lden&r=2500/.test(c)),'consulta por radios');
   assert.match(t,/Aceleración básica NCSE-02/);
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'riesgos.png')});
-  // 4. Pulso social: OpenStreetMap, Wikipedia y Commons, con niveles y perfil.
+  // 4. Pulso social: quién vive aquí (INE) y vida de calle (OpenStreetMap, Wikipedia y Commons).
   await tabTo('social');t=await panel();
-  assert.match(t,/Pulso del barrio/);assert.match(t,/Vida de calle/);assert.match(t,/31 comercios y 16 restaurantes o cafés a 400 m/);
+  assert.match(t,/Quién vive aquí/);assert.match(t,/16\.501 €/);assert.match(t,/\+18 % frente a Villa Sintética/);
+  assert.match(t,/\+13 % entre 2022 y 2024/);assert.match(t,/22,4 %/);assert.match(t,/70,1 % salarios/);
+  assert.match(t,/Renta por encima de la media de Villa Sintética/i);
+  assert.ok(await page.locator('#panel .who .cbar').count()>=8);assert.match(t,/Vida de calle/);assert.match(t,/31 comercios y 16 restaurantes o cafés a 400 m/);
   assert.match(t,/Ocio nocturno/);assert.match(t,/7 bares, pubs o discotecas a 250 m/);
   assert.match(t,/120 fotos en Wikimedia Commons/);assert.match(t,/Plaza Sintética/);assert.match(t,/Perfil del barrio/);
   assert.ok(await page.locator('#panel .meter').count()>=6);
-  if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'social.png')});
+  if(shots){await page.waitForTimeout(600);await page.locator('#panel').screenshot({path:path.join(shots,'social.png')})}
   await tabTo('resumen');t=await panel();assert.match(t,/Ocio nocturno cerca/);
   await tabTo('entorno');t=await panel();
   assert.match(t,/Farmacia Sintética · 89 m/);assert.match(t,/Hospital Sintético · 220\d m/);assert.match(t,/Colaborativo/);
@@ -164,6 +170,28 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   if(shots)await page.locator('#v3').screenshot({path:path.join(shots,'vista-3d-sintetica.png')});
   assert.equal(await page.evaluate(()=>vcBack()),true);
   await until(/Sol directo · fachada/);
+  // 11b. Manzana con varios portales: «puerta 6» se separa de la búsqueda, se filtra el portal 3 y se preselecciona
+  // la vivienda de la puerta 6 (no el local comercial con la misma puerta), avisando de la alternativa.
+  reset();mode.portales=true;await page.fill('#query','calle ficticia 3 puerta 6');await page.click('#search .solid');
+  await page.waitForSelector('#results button');
+  assert.equal(mode.lastQ,'calle ficticia 3','CartoCiudad recibe la dirección sin la puerta');
+  assert.match(await page.textContent('#results'),/pta\. 6/);await page.click('#results button');
+  await tabTo('inmueble');await until(/Preseleccionado por «puerta 6»/);t=await panel();
+  assert.equal(mode.unitAsked,'0000002BB0000B0005XY','se piden los datos de la vivienda de la puerta 6 del portal 3');
+  assert.match(t,/9 en 3 portales · 4 en el n\.º 3/);assert.match(t,/También coincide: Esc\. 1 Pl\. 00 Pta\. 06 · Comercial/);
+  assert.equal(await page.locator('#panel select optgroup').first().getAttribute('label'),'Tu portal · CL FICTICIA 3');
+  assert.equal(await page.locator('#panel select optgroup').first().locator('option').count(),4);
+  if(shots){await page.waitForTimeout(500);await page.locator('#panel').screenshot({path:path.join(shots,'inmueble-portal.png')})}
+  // Certificado energético del inmueble elegido (registro valenciano, por referencia de 20 caracteres) y «Lo importante».
+  assert.equal(mode.ceeAsked,'0000002BB0000B0005XY|46');
+  await until(/Letra E en consumo · E en emisiones/);
+  await tabTo('resumen');await settled();t=await panel();
+  assert.match(t,/Lo importante/);assert.match(t,/Válido hasta el 05\/03\/2032/);assert.match(t,/Riesgos, uno por uno/);
+  assert.match(t,/Valor catastral y de referencia/);
+  for(const r of ['Inundación','Mar y costa','Terremotos','Ruido por la noche \\(Ln\\)','Radón','Incendio forestal','Deslizamientos'])assert.match(t,new RegExp(r));
+  assert.equal(await page.locator('#panel .key .epc .on').textContent(),'E');
+  if(shots)await page.locator('#panel .key').screenshot({path:path.join(shots,'lo-importante.png')});
+  reset();
   // 13. Comunitat Valenciana: provincia y municipio salen del resultado y se activan las fuentes del ICV.
   mode.valencia=true;await page.fill('#query','calle sintetica 3');await page.click('#search .solid');await page.click('#results button');
   assert.match(await page.textContent('#kind'),/Paiporta · Valencia/);

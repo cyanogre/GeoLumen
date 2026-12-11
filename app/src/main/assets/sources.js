@@ -122,6 +122,80 @@ const Sources=(()=>{
   // Minutos andando: distancia en línea recta × 1,3 de rodeo a 4,5 km/h. Es una estimación.
   const walk=m=>Math.max(1,Math.round(m*1.3/75));
   const osmUrl=ref=>/^(node|way|relation)\/\d+$/.test(ref)?'https://www.openstreetmap.org/'+ref:'';
-  return {parseDnp,sedeUrl,parseInfo,parseMapserver,noiseRings,RINGS,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
+  /* ───── Elegir el inmueble dentro de la parcela ─────
+     Una parcela catastral puede ser una manzana entera con varios portales (Massamagrell: 81 inmuebles en 4 portales).
+     De la búsqueda se separan puerta, planta y escalera: CartoCiudad no los entiende y devuelve vacío. Luego se
+     filtra por calle y número de portal y se preselecciona el inmueble que coincide; si hay duda, se dice. */
+  const fold=v=>String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  const code=v=>{const t=fold(v).replace(/ /g,'');if(/^(BJ|BAJO|BAJ|B)$/.test(t))return '0';if(/^\d+$/.test(t))return String(Number(t));return t};
+  function unitHint(q){
+    let rest=' '+String(q||'')+' ';const hint={};
+    const take=(key,re)=>{const m=rest.match(re);if(m&&!hint[key]){hint[key]=m[1];rest=rest.replace(m[0],' ')}};
+    take('door',/[\s,](?:puerta|pta\.?|pt\.?|pu\.?)\s*(\d{1,3}[a-z]?|[a-z])(?=[\s,]|$)/i);
+    take('floor',/[\s,](?:piso|planta|pl\.?)\s*(-?\d{1,2}|bajo|bj)(?=[\s,]|$)/i);
+    take('stair',/[\s,](?:escalera|esc\.?)\s*(\d{1,2}|[a-z])(?=[\s,]|$)/i);
+    take('floor',/[\s,](\d{1,2})\s*[º°](?=[\s,]|$)/);
+    take('door',/[\s,](\d{1,3}|[a-z])\s*ª(?=[\s,]|$)/i);
+    take('floor',/[\s,](bajo|bj)(?=[\s,]|$)/i);
+    return {q:rest.replace(/\s*,\s*(,\s*)+/g,', ').replace(/\s+/g,' ').replace(/^[\s,]+|[\s,]+$/g,''),hint};
+  }
+  // Calle de CartoCiudad sin tipo de vía, número ni municipio: «CALLE PINTOR FRANCISCO RIBALTA 3, Massamagrell».
+  function streetOf(address,type){
+    let t=fold(String(address||'').split(',')[0]).replace(/ \d+[A-Z]?$/,'');
+    const ty=fold(type);if(ty&&t.startsWith(ty+' '))t=t.slice(ty.length+1);
+    return t;
+  }
+  const STOP=new Set(['DE','DEL','LA','LAS','LOS','EL','D','L','I','Y','CALLE','CL','AVENIDA','AV','PLAZA','PZ','PASEO','PS','CARRER','CR','CAMINO','CM']);
+  const sameStreet=(a,b)=>{const w=fold(b).split(' ').filter(x=>x.length>1&&!STOP.has(x)),h=' '+fold(a)+' ';return w.length>0&&w.every(x=>h.includes(' '+x+' '))};
+  const RES=/^(residencial|vivienda)/i;
+  function matchUnits(units,want){
+    units=units||[];want=want||{};
+    const key=u=>fold(u.street)+' '+code(u.number);
+    const groups=[...new Set(units.map(key))];
+    let portal=[],by='';
+    if(want.number!=null&&want.number!==''){
+      const n=code(want.number),num=units.filter(u=>code(u.number)===n);
+      const st=want.street?num.filter(u=>sameStreet(u.street,want.street)):[];
+      portal=st.length?st:num;by=portal.length?(st.length?'calle':'numero'):'';
+    }
+    const res={groups:groups.length,portal,by,best:null,alternatives:[],asked:!!(want.door||want.floor||want.stair),missing:false};
+    if(!res.asked||!portal.length)return res;
+    const fits=portal.filter(u=>(!want.door||code(u.door)===code(want.door))&&(!want.floor||code(u.floor)===code(want.floor))&&(!want.stair||code(u.stair)===code(want.stair)));
+    if(!fits.length){res.missing=true;return res}
+    fits.sort((a,b)=>(RES.test(b.uso)?1:0)-(RES.test(a.uso)?1:0));
+    res.best=fits[0];res.alternatives=fits.slice(1);
+    return res;
+  }
+  /* ───── Certificado de eficiencia energética ─────
+     Registro de la Comunitat Valenciana (CKAN, una fila por certificado, fecha «válido hasta») y de Cataluña
+     (Socrata, fecha de registro). Validez general de 10 años y de 5 si la letra es G (RD 390/2021): para Cataluña
+     la caducidad se calcula y se dice que es calculada. */
+  const LETTERS='ABCDEFG';
+  const isoOf=v=>{const t=String(v||'');let m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)return m[3]+'-'+m[2]+'-'+m[1];m=t.match(/^(\d{4}-\d{2}-\d{2})/);return m?m[1]:''};
+  const addYears=(iso,n)=>iso?String(Number(iso.slice(0,4))+n)+iso.slice(4):'';
+  function parseCee(json){
+    let rows=null,registry='';
+    if(json&&json.result&&Array.isArray(json.result.records)){registry='gva';rows=json.result.records.map(x=>({rc:String(x.REFERENCIA_CATASTRAL||'').toUpperCase().trim(),
+      consumo:String(x.CONSUMO_EP_LETRA||'').trim().toUpperCase(),ep:num(x.CONSUMO_EP_VALOR),emisiones:String(x.EMISIONES_CO2_LETRA||'').trim().toUpperCase(),co2:num(x.EMISIONES_CO2_VALOR),
+      until:isoOf(x.VALIDO_HASTA),registered:'',untilCalc:false,id:String(x.REGISTRO||''),use:String(x.USO_EDIFICIO||'')}))}
+    else if(Array.isArray(json)){registry='icaen';rows=json.map(x=>{const reg=isoOf(x.data_entrada),c=String(x.qualificaci_de_consum_d||'').trim().toUpperCase();
+      return {rc:String(x.referencia_cadastral||'').toUpperCase().trim(),consumo:c,ep:Number(x.energia_prim_ria_no_renovable),emisiones:String(x.qualificacio_d_emissions||'').trim().toUpperCase(),
+        co2:Number(x.emissions_de_co2),registered:reg,until:addYears(reg,c==='G'?5:10),untilCalc:true,id:'',use:String(x.us_edifici||'')}})}
+    if(!rows)return null;
+    rows=rows.filter(x=>/^[0-9A-Z]{14}/.test(x.rc)&&LETTERS.includes(x.consumo)&&x.consumo.length===1);
+    return {ok:true,registry,rows};
+  }
+  // Certificado del inmueble (el más reciente con su referencia de 20 caracteres) y resumen del edificio.
+  function ceeFor(p,rc,today){
+    if(!p||!p.ok)return null;
+    const t=today||new Date().toISOString().slice(0,10),rc14=String(rc||'').slice(0,14);
+    const sorted=p.rows.slice().sort((a,b)=>(b.until||b.registered).localeCompare(a.until||a.registered));
+    const mine=rc&&rc.length===20?sorted.find(x=>x.rc===rc):null;
+    const building=sorted.filter(x=>x.rc.slice(0,14)===rc14);
+    const units=new Set(building.map(x=>x.rc)).size;
+    const letters={};for(const x of building)letters[x.consumo]=(letters[x.consumo]||0)+1;
+    return {registry:p.registry,unit:mine?{...mine,expired:!!mine.until&&mine.until<t}:null,building:{n:building.length,units,letters}};
+  }
+  return {parseCee,ceeFor,unitHint,streetOf,matchUnits,parseDnp,sedeUrl,parseInfo,parseMapserver,noiseRings,RINGS,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
 })();
 if(typeof module!=='undefined')module.exports=Sources;

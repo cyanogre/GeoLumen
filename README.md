@@ -1,6 +1,42 @@
 # VeriCasa
 
-Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.5.0 enseña primero la finca en 3D, deduce provincia y municipio del resultado de la búsqueda, mide el pulso social del barrio con datos abiertos y exporta un informe en PDF con los datos que elijas. El proyecto vive en GeoLumen.
+Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.6.0 pone arriba lo que mira quien compra (certificado energético, superficie, año, valor catastral y de referencia, y cada riesgo por separado), elige el piso correcto dentro de la manzana, describe quién vive en el barrio con la estadística oficial del INE y estrena una estética propia. El proyecto vive en GeoLumen.
+
+## Novedades de 0.6.0
+
+- **Lo importante, arriba.** Un bloque al principio del Resumen reúne:
+  - el certificado energético (letra A–G, emisiones y validez);
+  - la superficie, el año y el uso;
+  - cómo obtener el valor catastral y el de referencia;
+  - los riesgos uno por uno: inundación, mar y costa, terremotos, ruido Lden, ruido nocturno Ln, radón, incendio forestal, y deslizamientos y suelo.
+
+  Cada riesgo tiene un estado (Alto, Revisar, Bajo o Sin dato). «Bajo» solo dice que el mapa oficial no marca el punto; nunca certifica ausencia de riesgo.
+- **Certificado de eficiencia energética.** Se consulta en los registros abiertos que admiten búsqueda por referencia catastral:
+  - **Comunitat Valenciana:** IVACE, en los datos abiertos de la GVA. La búsqueda es exacta por inmueble y devuelve las letras de consumo y emisiones, los valores y la fecha de validez.
+  - **Cataluña:** ICAEN, en Socrata. Se consulta por parcela; la validez se calcula a partir de la fecha de registro (10 años, 5 si la letra es G) y se indica que es calculada.
+
+  En las demás comunidades no hay registro consultable: se dice, y se recuerda que el vendedor debe enseñarlo (RD 390/2021). Si el registro no lo tiene, se dice «No figura en el registro abierto», sin suponer nada.
+- **Valor catastral y valor de referencia.** El valor catastral es un dato protegido y la app no lo consulta: se explica cómo obtenerlo (recibo del IBI o Sede del Catastro). El valor de referencia se consulta con Cl@ve en la Sede; es la base mínima del ITP en vivienda usada.
+- **Elegir el inmueble de verdad.** Una parcela catastral puede ser una manzana con varios portales (por ejemplo, 81 inmuebles en 4 portales).
+  - La búsqueda separa puerta, planta y escalera («puerta 6», «2º 3ª», «esc. 2 pl. 4 pta. B»): CartoCiudad no los entiende y devolvía vacío.
+  - La lista se agrupa por portal, con el portal buscado primero.
+  - Se preselecciona el inmueble que coincide. Ante un empate gana la vivienda sobre el local, y se avisa de la alternativa. Si no coincide ninguno, se dice.
+  - El aviso de número de portal ya no confunde la puerta con el número.
+- **Quién vive aquí (INE).** El Atlas de Distribución de Renta de los Hogares ofrece, para la sección censal del punto, comparada con el municipio:
+  - la renta neta media por persona y por hogar, y su evolución en tres años;
+  - el porcentaje de menores de 18 y de mayores de 65;
+  - las fuentes de ingreso (salario, pensiones, paro), los ingresos bajos y el índice de Gini.
+
+  Es una sola consulta oficial. Lo que el INE oculta por secreto estadístico no se rellena. La vida de calle (OpenStreetMap, Wikipedia y Commons) queda como capa secundaria.
+- **OpenStreetMap vuelve a responder.** Overpass rechazaba con un 406 los agentes que imitan a un navegador. Ahora recibe un agente propio y descriptivo, se añade la réplica de maps.mail.ru con reintento en el servidor principal, y se descartan las respuestas 200 con error.
+- **Estética nueva, «instrumento»:**
+  - papel cálido, tinta negra y un único naranja de señal para lo que exige atención;
+  - reglas finas y gruesas en lugar de tarjetas;
+  - etiquetas en monoespaciada y cifras grandes;
+  - niveles de verificación por forma (■ ◧ □ ○ ◇) y no por color;
+  - la portada 3D, como dibujo técnico.
+
+  El PDF usa la misma paleta.
 
 ## Novedades de 0.5.0
 
@@ -31,7 +67,7 @@ Cada dato que muestra la app lleva su **nivel**, su **fuente**, la **hora de con
 | ✓✓ Contrastado | Dos fuentes oficiales independientes coinciden (p. ej. la referencia de CartoCiudad y la del Catastro por coordenadas). |
 | ✓ Oficial en el punto | Respuesta de un organismo oficial para este punto o esta referencia. |
 | ≈ Oficial · escala regional | Fuente oficial a escala regional o municipal (sismicidad, radón, clase de suelo). |
-| OSM Colaborativo | OpenStreetMap, con la fecha de la última edición. |
+| ◎ Colaborativo | OpenStreetMap, Wikipedia y Wikimedia Commons: datos aportados por voluntarios. |
 | ∑ Cálculo de VeriCasa | Calculado en el dispositivo con hipótesis explícitas (altura, sol, €/m², cuota). |
 | ? Supuesto editable | Valores por defecto o introducidos por la persona (precio, tipos, gastos). |
 | ∅ Sin dato | Servicio caído, sin cobertura o sin fuente abierta. Se trata como desconocido. |
@@ -89,6 +125,8 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 - [SIU · Ministerio de Vivienda](https://mapas.fomento.gob.es/arcgis/rest/services/SIU) sirve el potencial de radón del CSN, las clases de suelo, el planeamiento vigente y los ámbitos (identify en el punto).
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) vía Overpass API, con una consulta fija por coordenadas. Datos © colaboradores de OSM, ODbL.
 - [Wikipedia](https://es.wikipedia.org/) y [Wikimedia Commons](https://commons.wikimedia.org/) reciben las coordenadas del punto (geosearch, sin cuenta ni clave) para el pulso social.
+- [INE](https://www.ine.es/) recibe las coordenadas del punto para el Atlas de Distribución de Renta de los Hogares (servicio ArcGIS, sección censal y municipio).
+- Los registros abiertos de certificados energéticos de la [Generalitat Valenciana](https://dadesobertes.gva.es/) y de [Cataluña](https://analisi.transparenciacatalunya.cat/) reciben solo la referencia catastral del inmueble (o de la parcela, en Cataluña). No contienen titulares.
 - [IGN · geofísica](https://www.ign.es/wms-inspire/geofisica?request=GetCapabilities&service=WMS) sirve peligrosidad sísmica y terremotos.
 - El módulo `entorno.js` (sismicidad PGA/NCSE-02 e isófonas) y sus pruebas proceden de un relevo con otra herramienta y se integran sin cambios.
 - El PDF se genera en el dispositivo; Android solo recibe el fichero para guardarlo o compartirlo mediante un proveedor de solo lectura.

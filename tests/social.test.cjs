@@ -27,3 +27,40 @@ test('ruido: isófona en el punto, lejana, ausente y servicio caído',()=>{
   assert.deepEqual(Sources.noiseRings([no,no,no,no],'lden'),{estado:'error'});
   assert.equal(Sources.noiseRings([no,t([70]),t([70]),t([70])],'lden').from,0,'si falla el anillo interior no se afirma distancia mínima');
 });
+test('INE: sección censal frente a municipio, secreto estadístico y evolución',()=>{
+  const ine=Social.parseIne(require('./fixtures/ine.json'));
+  assert.equal(ine.seccion.code,'9900101001');assert.equal(ine.seccion.ind.rentaPersona,16500.5);
+  assert.equal(ine.municipio.ind.menores,17);assert.equal(ine.previo.periodo,'2022');
+  const c=Social.census(ine),row=k=>c.rows.find(r=>r.key===k);
+  assert.match(row('renta').value,/^16\.501 € \(\+18 % frente a Villa Sintética\)$/);
+  assert.match(row('evolucion').value,/\+13 % entre 2022 y 2024/);
+  assert.deepEqual(c.tags.map(t=>t.key),['renta_alta','al_alza','familias','joven']);
+  assert.ok(!c.hidden,'el dato oculto del fixture no es uno de los que se usan');
+  const j=JSON.parse(JSON.stringify(require('./fixtures/ine.json')));j.results[1].attributes.dato3='Null';
+  const h=Social.census(Social.parseIne(j));
+  assert.ok(h.hidden,'un indicador usado y oculto por secreto estadístico se señala');
+  assert.ok(!h.rows.some(r=>r.key==='bajo7500'),'y no se rellena');
+});
+test('INE: solo municipio, vacío o respuesta rara',()=>{
+  const j=require('./fixtures/ine.json'),only={results:j.results.filter(r=>r.layerName==='ADRH_municipios_t')};
+  const c=Social.census(Social.parseIne(only));
+  assert.equal(c.section,false);assert.equal(c.rows.find(r=>r.key==='renta').value,'14.000 €');
+  assert.ok(!c.rows.some(r=>r.key==='evolucion'));
+  assert.deepEqual(Social.parseIne({results:[]}),{ok:true,empty:true});
+  assert.equal(Social.parseIne({error:{code:500}}),null);assert.equal(Social.census(null),null);
+});
+test('inmueble: puerta y planta fuera de la búsqueda, portal y preselección',()=>{
+  assert.deepEqual(Sources.unitHint('pintor francisco ribalta 3 puerta 6'),{q:'pintor francisco ribalta 3',hint:{door:'6'}});
+  assert.deepEqual(Sources.unitHint('Calle Mayor 5, 2º 3ª, Madrid'),{q:'Calle Mayor 5, Madrid',hint:{floor:'2',door:'3'}});
+  assert.deepEqual(Sources.unitHint('plaza españa 1').hint,{});
+  assert.equal(Sources.streetOf('CALLE PINTOR FRANCISCO RIBALTA 3, Massamagrell','CALLE'),'PINTOR FRANCISCO RIBALTA');
+  const units=Sources.parseDnp(require('./fixtures/dnp-portales.json')).units;
+  let m=Sources.matchUnits(units,{street:'FICTICIA',number:'3',door:'6'});
+  assert.equal(m.groups,3);assert.equal(m.portal.length,4);
+  assert.equal(m.best.rc,'0000002BB0000B0005XY','vivienda antes que local con la misma puerta');
+  assert.deepEqual(m.alternatives.map(u=>u.uso),['Comercial']);
+  m=Sources.matchUnits(units,{street:'FICTICIA',number:'3',door:'6',floor:'0'});assert.equal(m.best.uso,'Comercial');
+  m=Sources.matchUnits(units,{street:'FICTICIA',number:'3',door:'9'});assert.ok(m.missing);assert.equal(m.best,null);
+  m=Sources.matchUnits(units,{street:'INVENTADA',number:'12'});assert.equal(m.portal.length,2);assert.equal(m.best,null);
+  assert.equal(Sources.matchUnits(units,null).portal.length,0);
+});

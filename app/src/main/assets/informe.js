@@ -5,11 +5,12 @@
    Función pura sobre PDF: la misma entrada da el mismo documento. */
 const Informe=(()=>{
   const PDFlib=typeof PDF!=='undefined'?PDF:require('./pdf.js');
-  const STYLE={contrastado:['#19835D','#ffffff','CONTRASTADO'],oficial:['#dff3e6','#0b5130','OFICIAL'],modelo:['#dbeafe','#1e4e8c','OFICIAL REGIONAL'],
-    colaborativo:['#ede4fd','#5b2bb5','COLABORATIVO'],calculo:['#fff1c7','#7a5400','CÁLCULO'],supuesto:['#ffe4d5','#9a3412','SUPUESTO'],desconocido:['#eceeed','#55605c','SIN DATO']};
-  const TONE={riesgo:['#fde3e3','#b42318','IMPORTANTE'],atencion:['#fff1c7','#7a5400','A REVISAR'],favorable:['#e6f6cf','#1f6b2c','FAVORABLE'],
-    desconocido:['#eceeed','#55605c','SIN DATOS'],neutro:['#e3eee8','#093932','DATO']};
-  const C={ink:'#093932',green:'#19835D',lime:'#C4F673',cream:'#FAF9E9',bg:'#F6F7F1',text:'#10231f',muted:'#4f625c',faint:'#87928c',line:'#d6ddd3'};
+  // Una tinta y una señal, como la app: los niveles se distinguen por el texto, no por el color.
+  const STYLE={contrastado:['#121211','#ffffff','CONTRASTADO'],oficial:['#121211','#ffffff','OFICIAL'],modelo:['#e4e1d9','#121211','OFICIAL REGIONAL'],
+    colaborativo:['#ffffff','#3b3a36','COLABORATIVO'],calculo:['#ece9e2','#3b3a36','CÁLCULO'],supuesto:['#ffffff','#d94300','SUPUESTO'],desconocido:['#f6f4ef','#8a867d','SIN DATO']};
+  const TONE={riesgo:['#ff4f00','#ffffff','IMPORTANTE'],atencion:['#121211','#ffffff','A REVISAR'],favorable:['#e4e1d9','#121211','FAVORABLE'],
+    desconocido:['#f6f4ef','#8a867d','SIN DATOS'],neutro:['#ece9e2','#3b3a36','DATO']};
+  const C={ink:'#121211',green:'#121211',lime:'#FF4F00',cream:'#F6F4EF',bg:'#F6F4EF',text:'#121211',muted:'#5c5a54',faint:'#9a968d',line:'#d8d5cd'};
   const MEMO={inmueble:'Descripción del inmueble',riesgos:'Riesgos naturales y ambientales',social:'Pulso social del entorno',entorno:'Entorno, servicios y conectividad',urbanismo:'Situación urbanística',economia:'Consideraciones económicas'};
   // Logotipo VeriCasa (docs/marca/VeriCasa-color.svg): [x, y, escala, tinta|acento, trayectoria], lienzo 537 × 100.
   const LOGO=[
@@ -84,18 +85,18 @@ const Informe=(()=>{
     doc.rect(X,Y,W,H,{fill:C.bg});
     doc.save();doc.clip(X,Y,W,H);
     // Suelo y retícula
-    doc.poly([[P([gx0,gy0]),P([gx1,gy0]),P([gx1,gy1]),P([gx0,gy1])]],{fill:'#edf0e6'});
-    for(let x=gx0;x<=gx1;x+=step)doc.line(...P([x,gy0]),...P([x,gy1]),{color:'#d5dccd',lw:0.35});
-    for(let y=gy0;y<=gy1;y+=step)doc.line(...P([gx0,y]),...P([gx1,y]),{color:'#d5dccd',lw:0.35});
+    doc.poly([[P([gx0,gy0]),P([gx1,gy0]),P([gx1,gy1]),P([gx0,gy1])]],{fill:'#ece9e2'});
+    for(let x=gx0;x<=gx1;x+=step)doc.line(...P([x,gy0]),...P([x,gy1]),{color:'#d8d5cd',lw:0.35});
+    for(let y=gy0;y<=gy1;y+=step)doc.line(...P([gx0,y]),...P([gx1,y]),{color:'#d8d5cd',lw:0.35});
     // Parcela
     if(S.parcel.length){
-      doc.poly(S.parcel.flatMap(poly=>poly.map(r=>r.map(q=>P(q)))),{fill:'#e2f4bf'});
-      doc.poly(S.parcel.flatMap(poly=>poly.map(r=>r.map(q=>P(q)))),{stroke:C.green,lw:1.1,dash:[3.5,2]});
+      doc.poly(S.parcel.flatMap(poly=>poly.map(r=>r.map(q=>P(q)))),{fill:'#ffe3d6'});
+      doc.poly(S.parcel.flatMap(poly=>poly.map(r=>r.map(q=>P(q)))),{stroke:'#FF4F00',lw:1.1,dash:[3.5,2]});
     }
     // Volúmenes por profundidad: primero lo más lejano (x+y mayor).
     const area=r=>r.reduce((a,p,i)=>{const q=r[(i+1)%r.length];return a+p[0]*q[1]-q[0]*p[1]},0)/2;
     for(const p of [...S.parts].sort((a,b)=>(b.c[0]+b.c[1])-(a.c[0]+a.c[1]))){
-      const col=p.target?{w1:'#19835D',w2:'#0f5f43',roof:C.lime,st:C.ink,lw:0.7}:{w1:'#e3e6dd',w2:'#cdd1c6',roof:'#f4f5f0',st:'#a9afa2',lw:0.4};
+      const col=p.target?{w1:'#ff6a1f',w2:'#d94300',roof:'#ff9a66',st:C.ink,lw:0.7}:{w1:'#e4e1d9',w2:'#cfcbc2',roof:'#f6f4ef',st:'#121211',lw:0.4};
       const walls=[];
       for(const poly of p.polys){
         const r=poly[0].slice();if(r.length>1&&r[0][0]===r[r.length-1][0]&&r[0][1]===r[r.length-1][1])r.pop();
@@ -142,7 +143,7 @@ const Informe=(()=>{
     let y=0,num=0,sub=0;
     const newPage=()=>{
       doc.addPage();
-      logo(doc,M,25,15,C.ink,C.green);
+      logo(doc,M,25,15,C.ink,C.lime);
       doc.text(PDFlib.W-M,36,cut('Informe de vivienda · '+o.title,8,false,300),{size:8,color:C.muted,align:'right'});
       doc.line(M,48,PDFlib.W-M,48,{color:C.ink,lw:0.8});
       y=68;
@@ -184,7 +185,7 @@ const Informe=(()=>{
     doc.rect(M,cy,width,ch,{stroke:C.ink,lw:1});
     doc.line(M+c1,cy,M+c1,cy+ch,{color:C.ink,lw:0.6});doc.line(M+c1+cmid,cy,M+c1+cmid,cy+ch,{color:C.ink,lw:0.6});
     for(let i=1;i<3;i++)doc.line(M+c1,cy+i*rh,PDFlib.W-M,cy+i*rh,{color:C.ink,lw:0.4});
-    logo(doc,M+22,cy+18,62,C.ink,C.green,true);
+    logo(doc,M+22,cy+18,62,C.ink,C.lime,true);
     doc.text(M+c1/2,cy+ch-10,'VeriCasa',{size:8,bold:true,color:C.ink,align:'center'});
     const cell=(x,yy,w,lab,val)=>{doc.text(x+7,yy+10,lab,{size:6,bold:true,color:C.faint});doc.text(x+7,yy+23,cut(val,8.6,true,w-14),{size:8.6,bold:true,color:C.ink})};
     cell(M+c1,cy,cmid,'DOCUMENTO','Informe de datos de vivienda');
@@ -309,9 +310,9 @@ const Informe=(()=>{
     const P=q=>{const [x,yy]=to(q);return [cx+x*s,cy-yy*s]};
     doc.rect(bx,by,bw,bh,{fill:C.bg,stroke:C.ink,lw:0.6});
     doc.save();doc.clip(bx+1,by+1,bw-2,bh-2);
-    if(g.parcel)doc.poly(g.parcel.polygons.flatMap(poly=>poly.map(r=>r.map(P))),{fill:'#e2f4bf'});
-    for(const p of g.parts)doc.poly(p.polygons.flatMap(poly=>poly.map(r=>r.map(P))),p.target?{fill:C.green,stroke:C.ink,lw:0.6}:{fill:'#e3e6dd',stroke:'#b3b8ad',lw:0.4});
-    if(g.parcel)doc.poly(g.parcel.polygons.flatMap(poly=>poly.map(r=>r.map(P))),{stroke:C.green,lw:1.6,dash:[4,2.5]});
+    if(g.parcel)doc.poly(g.parcel.polygons.flatMap(poly=>poly.map(r=>r.map(P))),{fill:'#ffe3d6'});
+    for(const p of g.parts)doc.poly(p.polygons.flatMap(poly=>poly.map(r=>r.map(P))),p.target?{fill:'#ff6a1f',stroke:C.ink,lw:0.6}:{fill:'#e4e1d9',stroke:'#121211',lw:0.4});
+    if(g.parcel)doc.poly(g.parcel.polygons.flatMap(poly=>poly.map(r=>r.map(P))),{stroke:'#FF4F00',lw:1.6,dash:[4,2.5]});
     const [px,py]=P([g.at.lon,g.at.lat]);doc.circle(px,py,4,{fill:'#ff5a1f',stroke:'#ffffff',lw:1.2});
     doc.restore();
     doc.poly([[[bx+bw-24,by+14],[bx+bw-30,by+32],[bx+bw-24,by+28],[bx+bw-18,by+32]]],{fill:C.ink});
@@ -320,7 +321,7 @@ const Informe=(()=>{
     doc.rect(bx+12,by+bh-18,L,4,{fill:C.ink});doc.rect(bx+12+L/2,by+bh-18,L/2,4,{fill:'#ffffff',stroke:C.ink,lw:0.5});
     doc.text(bx+12,by+bh-22,'0',{size:7,color:C.ink});doc.text(bx+12+L,by+bh-22,nice+' m',{size:7,color:C.ink,align:'center'});
     y=by+bh+8;
-    const items=[['#e2f4bf',C.green,'Parcela'],[C.green,C.ink,'Edificación de la finca'],['#e3e6dd','#b3b8ad','Otras edificaciones']];
+    const items=[['#ffe3d6','#FF4F00','Parcela'],['#ff6a1f',C.ink,'Edificación de la finca'],['#e3e6dd','#b3b8ad','Otras edificaciones']];
     let x=bx;
     for(const [f,s2,t] of items){doc.rect(x,y+2,10,7,{fill:f,stroke:s2,lw:0.5});x+=14;x+=doc.text(x,y+8.5,t,{size:7.6,color:C.muted})+14}
     doc.circle(x+4,y+5.5,3,{fill:'#ff5a1f'});doc.text(x+11,y+8.5,'Punto consultado',{size:7.6,color:C.muted});

@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         view = new WebView(this);
-        view.setBackgroundColor(Color.rgb(5,26,23));
+        view.setBackgroundColor(Color.rgb(236,233,226));
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
         view.getSettings().setAllowFileAccess(false);
@@ -30,8 +30,17 @@ public final class MainActivity extends Activity {
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.addView(view);
         setContentView(frame);
+        // Tema claro (papel): iconos oscuros en las barras del sistema.
+        frame.setBackgroundColor(Color.rgb(236,233,226));
+        getWindow().setStatusBarColor(Color.rgb(236,233,226));
+        getWindow().setNavigationBarColor(Color.rgb(236,233,226));
         getWindow().getDecorView().setSystemUiVisibility(
-            0);
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if (android.os.Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
               @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
@@ -258,6 +267,43 @@ public final class MainActivity extends Activity {
             return true;
         } catch (IOException e) { return false; }
     }
+    /** Atlas de Distribución de Renta de los Hogares (INE): renta, edad y fuentes de ingreso de la sección censal
+        y del municipio del punto. Servicio ArcGIS fijo; solo cambian las coordenadas validadas. */
+    private static WebResourceResponse ine(Uri u) {
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (!spain(lat, lon)) return failed();
+        String p = fixed(lon) + "," + fixed(lat);
+        String e = String.format(java.util.Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", lon - 0.004, lat - 0.004, lon + 0.004, lat + 0.004);
+        return fetch("https://www.ine.es/servergis2/rest/services/ws/ADRH_atlas_de_distribucion_de_renta_de_los_hogares/MapServer/identify?geometry="
+            + p + "&geometryType=esriGeometryPoint&sr=4326&layers=all:0,2,8&tolerance=1&mapExtent=" + e
+            + "&imageDisplay=400,400,96&returnGeometry=false&f=json", "application/json", 400000, 2, 20000, "{");
+    }
+    /** Registros públicos de certificados de eficiencia energética consultables por referencia catastral:
+        Comunitat Valenciana (IVACE, datos abiertos de la GVA, búsqueda exacta por inmueble) y Cataluña (ICAEN,
+        Socrata, por parcela). Solo la letra, los valores y las fechas: el registro abierto no trae titulares. */
+    private static final java.util.Map<String, String> CEE_GVA = new java.util.HashMap<>();
+    static {
+        CEE_GVA.put("03", "4b777aa6-1012-4a21-a4a8-92c144afb8f6");
+        CEE_GVA.put("12", "129e7ec0-1085-4239-a1d5-a9718e3d07f2");
+        CEE_GVA.put("46", "4e454fb5-1ba1-4ccd-8191-cc9b3700e47b");
+    }
+    private static WebResourceResponse cee(Uri u) {
+        String rc = u.getQueryParameter("rc"), prov = u.getQueryParameter("prov");
+        if (rc == null || prov == null || !rc.matches("[0-9A-Z]{14}([0-9A-Z]{6})?")) return failed();
+        String res = CEE_GVA.get(prov);
+        if (res != null) {
+            if (rc.length() != 20) return failed();
+            return fetch("https://dadesobertes.gva.es/api/3/action/datastore_search?resource_id=" + res + "&limit=20&q=" + rc,
+                "application/json", 300000, 2, 20000, "{");
+        }
+        if (prov.matches("08|17|25|43")) {
+            String where = "starts_with(referencia_cadastral,'" + rc.substring(0, 14) + "')";
+            return fetch("https://analisi.transparenciacatalunya.cat/resource/j6ii-t3w2.json?$select=referencia_cadastral,"
+                + "qualificaci_de_consum_d,energia_prim_ria_no_renovable,qualificacio_d_emissions,emissions_de_co2,data_entrada,us_edifici,motiu_de_la_certificacio"
+                + "&$order=data_entrada%20DESC&$limit=300&$where=" + Uri.encode(where), "application/json", 600000, 2, 20000, "[");
+        }
+        return failed();
+    }
     private static WebResourceResponse osm(Uri u) {
         double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
         if (!spain(lat, lon)) return failed();
@@ -290,9 +336,9 @@ public final class MainActivity extends Activity {
     }
     /** Enlaces externos permitidos: se abren en el navegador del sistema, nunca dentro de la app. */
     private static final String[] OFFICIAL = {".gob.es", ".gva.es", ".juntadeandalucia.es", ".jcyl.es", ".comunidad.madrid",
-        ".gencat.cat", ".euskadi.eus", ".navarra.es", ".xunta.gal", ".carm.es", ".caib.es", ".gobiernodecanarias.org",
+        ".gencat.cat", ".transparenciacatalunya.cat", ".euskadi.eus", ".navarra.es", ".xunta.gal", ".carm.es", ".caib.es", ".gobiernodecanarias.org",
         ".aragon.es", ".larioja.org", ".asturias.es", ".cantabria.es", ".castillalamancha.es", ".juntaex.es", ".csn.es",
-        ".ign.es", ".miteco.gob.es", ".catastro.hacienda.gob.es", ".idee.es", ".cartociudad.es", ".ideandalucia.es",
+        ".ign.es", ".ine.es", ".miteco.gob.es", ".catastro.hacienda.gob.es", ".idee.es", ".cartociudad.es", ".ideandalucia.es",
         ".grafcan.es", ".icgc.cat", ".ideex.es", ".bizkaia.eus", ".gipuzkoa.eus", ".araba.eus"};
     private static boolean external(Uri u) {
         if (!"https".equals(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) return false;
@@ -421,6 +467,8 @@ public final class MainActivity extends Activity {
                 switch (u.getPath()) {
                     case "/search": return candidates(u);
                     case "/wiki": return wiki(u);
+                    case "/ine": return ine(u);
+                    case "/cee": return cee(u);
                     case "/catastro/rc": return reference(u);
                     case "/catastro/parcel": return parcel(u);
                     case "/catastro/buildings": return buildings(u);

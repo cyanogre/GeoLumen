@@ -94,8 +94,16 @@ const Conclusiones=(()=>{
     if(lv('turismo')>=2)add('social','atencion','Zona con presión turística',soc('turismo').value.replace(/^[^·]*·\s*/,'')+'. Puede haber viviendas de uso turístico en el edificio: pregunta a la comunidad de propietarios.');
     if(lv('vida')>=2&&!(lv('nocturno')>=2))add('social','favorable','Barrio con vida de calle',soc('vida').value.replace(/^[^·]*·\s*/,'')+' (OpenStreetMap): comercio y servicios cotidianos a pie.');
     if(lv('vida')===0)add('social','neutro','Zona tranquila',soc('vida').value.replace(/^[^·]*·\s*/,'')+': poco comercio a pie de calle según OpenStreetMap. Más calma, pero más dependencia del coche para lo diario.');
+    /* Quién vive aquí (INE, oficial): renta y edad de la sección censal frente al municipio. */
+    const cen=k=>F.find(f=>f.section==='social'&&d(f).census===k);
+    const rr=cen('renta'),ag=cen('mayores'),kd=cen('menores');
+    if(rr&&d(rr).sec!=null&&d(rr).mun){const x=Math.round((d(rr).sec/d(rr).mun-1)*100);
+      if(x>=15)add('social','neutro','Zona de rentas altas para '+d(rr).town,'Renta neta media por persona de '+rr.value.replace(/ \(.*$/,'')+', un '+x+' % por encima de la media municipal (INE). Suele ir con precios de vivienda más altos.');
+      else if(x<=-15)add('social','neutro','Zona de rentas más bajas que '+d(rr).town,'Renta neta media por persona de '+rr.value.replace(/ \(.*$/,'')+', un '+(-x)+' % por debajo de la media municipal (INE). Compara precios con calles cercanas.')}
+    if(ag&&d(ag).sec>=25)add('social','neutro','Barrio envejecido',ag.value.replace(/ · .*$/,'')+' de los vecinos supera los 65 años (INE). Suele ser una zona tranquila; puede haber menos servicios para familias jóvenes.');
+    else if(kd&&d(kd).sec>=20)add('social','favorable','Barrio de familias',kd.value.replace(/ · .*$/,'')+' de los vecinos son menores de 18 años (INE).');
     const prof=F.find(f=>f.section==='social'&&d(f).profile);
-    if(prof)para('social','Del análisis de actividad con datos abiertos (OpenStreetMap, Wikipedia y Wikimedia Commons) se desprende el siguiente perfil: '+prof.value.charAt(0).toLowerCase()+prof.value.slice(1)+' Estos indicadores reflejan lo que la ciudadanía ha cartografiado, documentado o fotografiado; no valoran la calidad ni la seguridad del entorno.');
+    if(prof)para('social','Del cruce de la estadística oficial de renta y población del INE con lo que la gente cartografía, documenta y fotografía (OpenStreetMap, Wikipedia y Wikimedia Commons) se desprende el siguiente perfil: '+prof.value.charAt(0).toLowerCase()+prof.value.slice(1)+' Los datos del INE describen la sección censal, no el edificio; los colaborativos no valoran la calidad ni la seguridad del entorno.');
     /* 3 · Entorno y conectividad */
     const osm=F.filter(f=>f.level==='colaborativo'&&d(f).d!=null);
     if(osm.length){
@@ -149,6 +157,45 @@ const Conclusiones=(()=>{
       'Las conclusiones se basan solo en las fuentes citadas y su nivel de verificación.';
     return {items,memo,counts,summary:text,TONES};
   }
-  return {build,TONES};
+  /* Riesgos separados, uno por fila, con un estado claro: alto, revisar, bajo o sin dato.
+     «Bajo» solo dice que la fuente oficial no marca el punto; nunca certifica ausencia de riesgo.
+     Ln y Lden van en filas distintas; la falta de respuesta o de cobertura es «sin dato». */
+  const RISK_ORDER=['inundacion','mar','sismo','ruido_lden','ruido_ln','radon','incendio','terreno'];
+  function risks(F,opts={}){
+    const out=[],row=(key,label,status,text,f)=>out.push({key,label,status,text,fact:f||null});
+    const dz=f=>!f||f.level==='desconocido'||d(f).fallback;
+    // Inundación fluvial: SNCZI y, en la C. Valenciana, PATRICOVA; se toma el peor de los dos.
+    const fl=find(F,'Inundación fluvial'),zfp=find(F,'Zona de flujo preferente'),pat=find(F,'PATRICOVA · peligrosidad de inundación'),flU=F.find(f=>f.section==='riesgos'&&/^Inundación fluvial y costera$/.test(f.label));
+    let st=null,tx='',ff=null;
+    if(fl&&d(fl).T){st=d(fl).T<=100?'alto':'revisar';tx='Zona inundable de periodo de retorno '+d(fl).T+' años';ff=fl}
+    else if(fl&&d(fl).outside){st='bajo';tx='Fuera de las zonas inundables cartografiadas';ff=fl}
+    if(zfp&&d(zfp).inside){st='alto';tx='En zona de flujo preferente';ff=zfp}
+    if(pat&&d(pat).level){const lv=d(pat).level,s2=lv<=3?'alto':'revisar';if(!st||st==='bajo'||(s2==='alto'&&st!=='alto')){st=s2;tx='PATRICOVA: '+pat.value;ff=pat}}
+    if(st)row('inundacion','Inundación',st,tx,ff);else row('inundacion','Inundación','sin dato','Consúltalo en el visor oficial',fl||flU);
+    const sea=find(F,'Inundación marina T500');
+    if(sea&&!dz(sea))row('mar','Mar y costa',d(sea).inside?'revisar':'bajo',d(sea).inside?'Zona inundable de origen marino (500 años)':'Fuera de la zona inundable marina',sea);
+    else row('mar','Mar y costa','sin dato','Consúltalo en el visor oficial',sea||flU);
+    const sis=find(F,'Peligrosidad sísmica');
+    if(sis&&d(sis).int){const i=d(sis).int;row('sismo','Terremotos',i>=8?'alto':i>=7?'revisar':'bajo',sis.value.replace(/ · PGA.*$/,''),sis)}
+    else row('sismo','Terremotos','sin dato','Consúltalo en el visor oficial',sis);
+    for(const [k,name,hi,mid,label] of [['lden','Lden',65,55,'Ruido de tráfico y grandes focos'],['ln','Ln',55,50,'Ruido por la noche']]){
+      const f=find(F,'Ruido '+name),x=d(f);
+      if(!f||dz(f)){row('ruido_'+k,label+' ('+name+')','sin dato','Consúltalo en el visor oficial',f);continue}
+      const top=x.lines?Math.max(...x.lines):x.nearest;
+      if(x.lines)row('ruido_'+k,label+' ('+name+')',top>=hi?'alto':top>=mid?'revisar':'bajo','Hasta '+top+' dB '+name+' junto a la vivienda',f);
+      else row('ruido_'+k,label+' ('+name+')','bajo',f.value,f);
+    }
+    const rad=find(F,'Potencial de radón');
+    if(rad&&d(rad).max!=null){const m=d(rad).max;row('radon','Radón',m>=300?'alto':m>=100?'revisar':'bajo',rad.value,rad)}
+    else row('radon','Radón','sin dato','Consúltalo en el visor oficial',rad);
+    const fire=find(F,'Incendios forestales registrados'),lot=find(F,'Terreno forestal (LOTUP DA7)');
+    if((fire&&!dz(fire))||(lot&&!dz(lot))){
+      const burnt=fire&&d(fire).n,wild=lot&&d(lot).inside;
+      row('incendio','Incendio forestal',burnt||wild?'revisar':'bajo',burnt?fire.value:wild?'En interfaz urbano-forestal':'Sin incendios registrados ni interfaz forestal',burnt?fire:lot);
+    }else row('incendio','Incendio forestal','sin dato',opts.valencia?'Consúltalo en el visor oficial':'Sin fuente automática en esta comunidad',fire||lot);
+    row('terreno','Deslizamientos y suelo','sin dato','Sin servicio nacional abierto por punto',find(F,'Deslizamientos y expansividad del suelo'));
+    return out;
+  }
+  return {build,TONES,risks,RISK_ORDER};
 })();
 if(typeof module!=='undefined')module.exports=Conclusiones;

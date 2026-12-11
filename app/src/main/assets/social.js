@@ -49,7 +49,7 @@ const Social=(()=>{
         text:pl(c.comercio.n,'comercio','comercios')+' y '+pl(c.hosteleria.n,'restaurante o café','restaurantes o cafés')+' a 400 m'});
       items.push({key:'nocturno',label:'Ocio nocturno',level:level('nocturno',c.nocturno.n),source:'osm',
         text:pl(c.nocturno.n,'bar, pub o discoteca','bares, pubs o discotecas')+' a 250 m'});
-      items.push({key:'familias',label:'Ambiente familiar',level:level('familias',c.familias.n),source:'osm',
+      items.push({key:'familias',label:'Colegios y parques infantiles',level:level('familias',c.familias.n),source:'osm',
         text:pl(c.familias.n,'colegio, escuela infantil o parque infantil','colegios, escuelas infantiles o parques infantiles')+' a 800 m'});
       items.push({key:'verde',label:'Verde y deporte',level:level('verde',c.verde.n),source:'osm',
         text:pl(c.verde.n,'parque, jardín o instalación deportiva','parques, jardines o instalaciones deportivas')+' a 600 m'});
@@ -80,6 +80,75 @@ const Social=(()=>{
     const s=parts.join(', ');
     return s?s.charAt(0).toUpperCase()+s.slice(1)+'.':'';
   }
-  return {SIGNALS,CUTS,LEVEL,level,osmCounts,geosearch,read,profile};
+  /* ───── Quién vive aquí: Atlas de Distribución de Renta de los Hogares (INE) ─────
+     Estadística oficial (experimental) a partir de datos tributarios, por sección censal (unos 1.000–2.500 vecinos).
+     Los indicadores se reconocen por su texto, no por su posición: el servicio cambia el número de campos por año.
+     Un dato oculto por secreto estadístico queda como null; nunca se rellena. */
+  const INE_KEYS=[
+    ['rentaPersona',/^renta neta media por persona/i],['rentaHogar',/^renta neta media por hogar/i],
+    ['bajo7500',/por debajo de 7\.?500/i],['menores',/menor de 18/i],['mayores',/65 y m[aá]s/i],['gini',/gini/i],
+    ['salario',/fuente de ingreso: salario/i],['pensiones',/fuente de ingreso: pensiones/i],['desempleo',/prestaciones por desempleo/i]];
+  const ineNum=v=>{if(v==null)return null;const t=String(v).trim();if(!t||/^null$/i.test(t))return null;
+    const n=Number(t.includes(',')?t.replace(/\./g,'').replace(',','.'):t);return Number.isFinite(n)?n:null};
+  function ineLayer(a){
+    const out={periodo:String(a.periodo||''),code:String(a.CUSEC||a.CUMUN||a.codigo||''),muni:String(a.NMUN||''),ind:{}};
+    for(let i=1;i<=40;i++){
+      const label=a['indicador'+i];if(label==null)continue;
+      const hit=INE_KEYS.find(([,re])=>re.test(String(label).trim()));
+      if(hit&&!(hit[0] in out.ind))out.ind[hit[0]]=ineNum(a['dato'+i]);
+    }
+    return out;
+  }
+  function parseIne(json){
+    if(!json||!Array.isArray(json.results))return null;
+    const by=n=>{const r=json.results.find(x=>x&&x.layerName===n&&x.attributes);return r?ineLayer(r.attributes):null};
+    const seccion=by('ADRH_secciones_t'),municipio=by('ADRH_municipios_t'),previo=by('ADRH_secciones_t-2');
+    if(!seccion&&!municipio)return {ok:true,empty:true};
+    if(seccion&&!seccion.muni&&municipio)seccion.muni=municipio.muni;
+    return {ok:true,seccion,municipio,previo};
+  }
+  const eur=n=>Math.round(n).toLocaleString('es-ES')+' €';
+  const pct=n=>n.toLocaleString('es-ES',{maximumFractionDigits:1})+' %';
+  const diff=(a,b)=>b?Math.round((a/b-1)*100):null;
+  /* Lectura para personas: cada dato con su comparación con el municipio. Devuelve filas para el panel
+     (key, label, value, sec, mun para las barras) y etiquetas de perfil. */
+  function census(ine){
+    if(!ine||!ine.ok||ine.empty)return null;
+    const s=ine.seccion,m=ine.municipio,p=ine.previo,S=s?s.ind:{},M=m?m.ind:{};
+    const base=s||m,scope=s?'tu sección censal':'el municipio',town=(m&&m.muni)||(s&&s.muni)||'el municipio';
+    const rows=[],tags=[];
+    const vs=(a,b,f)=>a!=null&&b!=null&&s?' · '+town+': '+f(b):'';
+    if(S.rentaPersona!=null||M.rentaPersona!=null){
+      const v=s?S.rentaPersona:M.rentaPersona,d=s&&M.rentaPersona?diff(S.rentaPersona,M.rentaPersona):null;
+      if(v!=null){
+        rows.push({key:'renta',label:'Renta neta media por persona',value:eur(v)+(d!=null?' ('+(d>0?'+':'')+d+' % frente a '+town+')':''),sec:v,mun:s?M.rentaPersona:null,unit:'€'});
+        if(d!=null&&d>=15)tags.push({key:'renta_alta',text:'renta por encima de la media de '+town});
+        else if(d!=null&&d<=-15)tags.push({key:'renta_baja',text:'renta por debajo de la media de '+town});
+      }
+    }
+    const hog=s?S.rentaHogar:M.rentaHogar;
+    if(hog!=null)rows.push({key:'hogar',label:'Renta neta media por hogar',value:eur(hog)+vs(S.rentaHogar,M.rentaHogar,eur),sec:hog,mun:s?M.rentaHogar:null,unit:'€'});
+    if(s&&p&&S.rentaPersona!=null&&p.ind.rentaPersona!=null&&p.periodo&&s.periodo&&p.periodo!==s.periodo){
+      const d=diff(S.rentaPersona,p.ind.rentaPersona);
+      rows.push({key:'evolucion',label:'Evolución de la renta',value:(d>0?'+':'')+d+' % entre '+p.periodo+' y '+s.periodo+' (en euros corrientes, sin descontar la inflación)'});
+      if(d>=12)tags.push({key:'al_alza',text:'rentas al alza'});
+    }
+    const kid=s?S.menores:M.menores,old=s?S.mayores:M.mayores;
+    if(kid!=null)rows.push({key:'menores',label:'Menores de 18 años',value:pct(kid)+vs(S.menores,M.menores,pct),sec:kid,mun:s?M.menores:null,unit:'%'});
+    if(old!=null)rows.push({key:'mayores',label:'Mayores de 65 años',value:pct(old)+vs(S.mayores,M.mayores,pct),sec:old,mun:s?M.mayores:null,unit:'%'});
+    if(kid!=null&&kid>=20)tags.push({key:'familias',text:'muchas familias con hijos'});
+    if(old!=null&&old>=25)tags.push({key:'mayor',text:'población envejecida'});
+    else if(old!=null&&kid!=null&&old<14&&kid>=18)tags.push({key:'joven',text:'población joven'});
+    const inc=[['salario','salarios'],['pensiones','pensiones'],['desempleo','paro']].filter(([k])=>(s?S:M)[k]!=null);
+    if(inc.length)rows.push({key:'ingresos',label:'De dónde vienen los ingresos',value:inc.map(([k,t])=>pct((s?S:M)[k])+' '+t).join(' · ')});
+    const pen=(s?S:M).pensiones;if(pen!=null&&pen>=30)tags.push({key:'pensionistas',text:'peso alto de las pensiones'});
+    const low=s?S.bajo7500:M.bajo7500;
+    if(low!=null)rows.push({key:'bajo7500',label:'Vecinos con ingresos bajos',value:pct(low)+' por debajo de 7.500 € al año por unidad de consumo'+vs(S.bajo7500,M.bajo7500,pct)});
+    const g=s?S.gini:M.gini;
+    if(g!=null)rows.push({key:'gini',label:'Desigualdad (índice de Gini)',value:g.toLocaleString('es-ES',{maximumFractionDigits:1})+vs(S.gini,M.gini,x=>x.toLocaleString('es-ES',{maximumFractionDigits:1}))+' (0 = todos igual, 100 = máxima desigualdad)'});
+    const hidden=s&&Object.values(S).some(v=>v==null);
+    return {rows,tags,scope,town,periodo:base.periodo,code:s?s.code:'',section:!!s,hidden};
+  }
+  return {SIGNALS,CUTS,LEVEL,level,osmCounts,geosearch,read,profile,parseIne,census};
 })();
 if(typeof module!=='undefined')module.exports=Social;
