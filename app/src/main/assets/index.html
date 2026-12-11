@@ -3,10 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://www.ign.es https://gis.miteco.gob.es; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://www.ign.es https://gis.miteco.gob.es https://ovc.catastro.meh.es; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>VeriCasa</title>
 <link rel="stylesheet" href="ui.css">
 <script defer src="geo.js"></script>
+<script defer src="catastro.js"></script>
+<script defer src="solar.js"></script>
+<script defer src="view3d.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -25,6 +28,7 @@
 <div id="detail"></div>
 <div id="map">
 <div id="images"></div>
+<svg id="vector" aria-hidden="true" preserveAspectRatio="none"></svg>
 <div id="target"></div>
 <div class="zoom"><button id="plus" aria-label="Acercar">+</button><button id="minus" aria-label="Alejar">−</button></div>
 <button id="home">Centrar</button>
@@ -32,6 +36,7 @@
 <div id="credits">© IGN · PNOA / MITECO</div>
 </div>
 <div id="status" role="status"></div>
+<details id="sheet" open><summary><h2>Ficha del punto</h2><span>Catastro · 3D · sol</span></summary><div id="sheetBody" aria-live="polite"></div></details>
 <section>
 <div class="bar"><h2>Capas del mapa</h2><button id="help">Cómo leerlo</button></div>
 <div id="layers"></div>
@@ -42,4 +47,15 @@
 <button id="privacy">Fuentes y privacidad</button>
 </main>
 <dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><button id="close">Cerrar</button></div><div id="body"></div></dialog>
+<dialog id="v3" aria-label="Vista 3D">
+<div class="bar"><h2>Vista 3D</h2><button id="v3close">Cerrar</button></div>
+<div class="stage"><canvas id="canvas3d" aria-label="Volúmenes del Catastro sobre la ortofoto. Arrastra para girar."></canvas>
+<div class="ctl"><button id="v3plus" aria-label="Acercar">+</button><button id="v3minus" aria-label="Alejar">−</button><button id="v3left" aria-label="Girar a la izquierda">⟲</button><button id="v3right" aria-label="Girar a la derecha">⟳</button><button id="v3top">Planta</button></div></div>
+<div class="toggles"><label><input type="checkbox" id="t3parcel" checked> Parcela</label><label><input type="checkbox" id="t3buildings" checked> Edificios</label><label><input type="checkbox" id="t3others" checked> Entorno</label><label><input type="checkbox" id="t3shadows" checked> Sombras</label></div>
+<div class="sun"><input type="date" id="sunDay" aria-label="Día"><input type="range" id="sunHour" min="0" max="1425" step="15" value="720" aria-label="Hora"><output id="sunTime"></output></div>
+<p id="sunInfo" class="hint"></p>
+<button id="facades" class="solid">Calcular sol por fachada</button>
+<div id="facadeOut"></div>
+<p id="v3note" class="hint"></p>
+</dialog>
 </body></html>

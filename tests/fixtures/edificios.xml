@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- Datos sintéticos con la estructura de wfsBU (BuildingPart). Orden de ejes: latitud longitud. -->
+<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:bu-ext2d="http://inspire.jrc.ec.europa.eu/schemas/bu-ext2d/2.0" xmlns:bu-core2d="http://inspire.jrc.ec.europa.eu/schemas/bu-core2d/2.0">
+  <gml:featureMember><bu-ext2d:BuildingPart gml:id="ES.SDGC.BU.0000001AA0000A_part1">
+    <bu-ext2d:geometry><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing>
+      <gml:posList srsDimension="2" count="5">40.00005 -2.99995 40.00005 -2.99975 40.00009 -2.99975 40.00009 -2.99995 40.00005 -2.99995</gml:posList>
+    </gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></bu-ext2d:geometry>
+    <bu-ext2d:numberOfFloorsAboveGround>4</bu-ext2d:numberOfFloorsAboveGround>
+  </bu-ext2d:BuildingPart></gml:featureMember>
+  <gml:featureMember><bu-ext2d:BuildingPart gml:id="ES.SDGC.BU.0000002AA0000A_part1">
+    <bu-ext2d:geometry><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing>
+      <gml:posList srsDimension="2" count="5">39.99990 -2.99995 39.99990 -2.99975 39.99996 -2.99975 39.99996 -2.99995 39.99990 -2.99995</gml:posList>
+    </gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></bu-ext2d:geometry>
+    <bu-ext2d:numberOfFloorsAboveGround></bu-ext2d:numberOfFloorsAboveGround>
+  </bu-ext2d:BuildingPart></gml:featureMember>
+</gml:FeatureCollection>
