@@ -64,3 +64,26 @@ test('inmueble: puerta y planta fuera de la búsqueda, portal y preselección',(
   m=Sources.matchUnits(units,{street:'INVENTADA',number:'12'});assert.equal(m.portal.length,2);assert.equal(m.best,null);
   assert.equal(Sources.matchUnits(units,null).portal.length,0);
 });
+
+test('INE: sin evolución si la sección cambió de código entre años', () => {
+  const S = require('../app/src/main/assets/social.js');
+  const lay = (n, code, per, renta) => ({ layerName: n, attributes: { CUSEC: code, periodo: per, NMUN: 'Villa', indicador1: 'Renta neta media por persona', dato1: renta } });
+  const j = { results: [lay('ADRH_secciones_t', '0000101001', '2024', '20000'), lay('ADRH_secciones_t-2', '0000101009', '2022', '15000'),
+    { layerName: 'ADRH_municipios_t', attributes: { CUMUN: '00001', periodo: '2024', NMUN: 'Villa', indicador1: 'Renta neta media por persona', dato1: '18000' } }] };
+  const c = S.census(S.parseIne(j));
+  assert.ok(c && !c.rows.some(r => r.key === 'evolucion'));
+});
+
+test('Censo y pisos turísticos: filas, densidad y etiquetas', () => {
+  const S = require('../app/src/main/assets/social.js');
+  const c = S.parseCenso(JSON.parse(require('fs').readFileSync(__dirname + '/fixtures/censo.json', 'utf8')));
+  const v = S.parseVut(JSON.parse(require('fs').readFileSync(__dirname + '/fixtures/vut.json', 'utf8')));
+  assert.equal(v.units, 3); assert.equal(v.plazas, 12);
+  const p = S.people(c, { building: v, dwellings: 10, town: { total: 150 } });
+  const row = k => p.rows.find(r => r.key === k);
+  assert.match(row('personas').value, /\+9 % desde 2024/);
+  assert.equal(Math.round(row('densidad').sec), 12000);
+  assert.match(row('vut_edificio').value, /3 registrados de 10/);
+  assert.ok(p.tags.some(t => t.key === 'turistico'));
+  assert.equal(S.people(S.parseCenso({ results: [] }), null), null);
+});

@@ -2,6 +2,14 @@
 
 Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.6.0 pone arriba lo que mira quien compra (certificado energético, superficie, año, valor catastral y de referencia, y cada riesgo por separado), elige el piso correcto dentro de la manzana, describe quién vive en el barrio con la estadística oficial del INE y estrena una estética propia. El proyecto vive en GeoLumen.
 
+## Novedades de 0.7.0
+
+- **INE funcionando en Android.** El servidor del INE usa un certificado de la FNMT (AC Componentes Informáticos) cuya raíz no está en Android y no envía el intermedio. `res/xml/network_security_config.xml` añade la raíz AC RAIZ FNMT-RCM y ese intermedio como anclas **solo para `ine.es`**, con sus huellas SHA-256 documentadas. El resto de dominios usa las anclas del sistema.
+- **Quién vive aquí, con datos oficiales.** El punto solo sirve para localizar su sección censal, una zona de unos 1.000 a 2.500 vecinos. Si no hay sección se usa el municipio. Además de la renta (ADRH), se lee el **Censo anual de población** del INE (servicio `censo_de_poblacion`): población y su evolución en dos años, densidad, extranjeros, nacidos fuera, índice de envejecimiento y tasa de dependencia. Cada dato se compara con el municipio. La evolución solo se calcula si la sección conserva su código.
+- **Pisos turísticos (Comunitat Valenciana).** El registro abierto de viviendas de uso turístico de la GVA se consulta por prefijo de la parcela catastral (cuántas hay en tu edificio y cuántas plazas) y por municipio (por cada 1.000 habitantes). El registro no detecta pisos sin registrar ni confirma que sigan activos, y se dice así.
+- **OpenStreetMap ya no se queda colgado.** El servidor principal de Overpass y una réplica compiten en paralelo y gana la primera respuesta JSON válida. Si ambos fallan se prueban otras dos réplicas. Hay un límite total de 25 s en Java y un corte de 40 s en la página, tras el cual aparece «Reintentar».
+- Si el INE no responde, el mensaje lo dice y no confunde la falta de respuesta con la falta de datos.
+
 ## Novedades de 0.6.0
 
 - **Lo importante, arriba.** Un bloque al principio del Resumen reúne:

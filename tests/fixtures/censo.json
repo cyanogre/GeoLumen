@@ -1,0 +1,48 @@
+{
+ "results": [
+  {
+   "layerName": "censo_secciones_t",
+   "attributes": {
+    "CUSEC": "0000101001",
+    "CUMUN": "00001",
+    "NMUN": "Villa Sintética",
+    "n_personas": "1200",
+    "porc_ext": "12,5",
+    "porc_nac_ext": "15,1",
+    "ind_envejecimiento": "140,2",
+    "tasa_dependencia": "55,3",
+    "periodo": "2026",
+    "Shape_Area": "100000"
+   }
+  },
+  {
+   "layerName": "censo_municipios_t",
+   "attributes": {
+    "CUMUN": "00001",
+    "NMUN": "Villa Sintética",
+    "n_personas": "20000",
+    "porc_ext": "8,4",
+    "porc_nac_ext": "10,2",
+    "ind_envejecimiento": "120,0",
+    "tasa_dependencia": "50,1",
+    "periodo": "2026",
+    "Shape_Area": "5000000"
+   }
+  },
+  {
+   "layerName": "censo_secciones_t-2",
+   "attributes": {
+    "CUSEC": "0000101001",
+    "CUMUN": "00001",
+    "NMUN": "Villa Sintética",
+    "n_personas": "1100",
+    "porc_ext": "11,0",
+    "porc_nac_ext": "14,0",
+    "ind_envejecimiento": "130,0",
+    "tasa_dependencia": "54,0",
+    "periodo": "2024",
+    "Shape_Area": "100000"
+   }
+  }
+ ]
+}

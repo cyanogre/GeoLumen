@@ -69,9 +69,9 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.6 (+https://github.com/cyanogre/GeoLumen)";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.7 (+https://github.com/cyanogre/GeoLumen)";
     /** Overpass y Wikimedia exigen un agente propio y descriptivo: rechazan (406) los que imitan a un navegador. */
-    private static final String BOT_UA = "VeriCasa/0.6 (app Android; +https://github.com/cyanogre/GeoLumen)";
+    private static final String BOT_UA = "VeriCasa/0.7 (app Android; +https://github.com/cyanogre/GeoLumen)";
     private static String agent(String url) {
         String h = Uri.parse(url).getHost();
         if (h == null) return UA;
@@ -240,7 +240,7 @@ public final class MainActivity extends Activity {
             + "&imageDisplay=1000,1000,96&returnGeometry=false&f=json", "application/json", 500000, 2);
     }
     private static final String[] OVERPASS = {"https://overpass-api.de/api/interpreter",
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"};
     /** Servicios cercanos en OpenStreetMap: consulta Overpass fija; solo cambian las coordenadas validadas. */
     /** Geosearch de Wikipedia (artículos a 1 km) o Wikimedia Commons (fotos a 500 m): rutas fijas, sin clave. */
@@ -274,8 +274,13 @@ public final class MainActivity extends Activity {
         if (!spain(lat, lon)) return failed();
         String p = fixed(lon) + "," + fixed(lat);
         String e = String.format(java.util.Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", lon - 0.004, lat - 0.004, lon + 0.004, lat + 0.004);
-        return fetch("https://www.ine.es/servergis2/rest/services/ws/ADRH_atlas_de_distribucion_de_renta_de_los_hogares/MapServer/identify?geometry="
-            + p + "&geometryType=esriGeometryPoint&sr=4326&layers=all:0,2,8&tolerance=1&mapExtent=" + e
+        // Dos servicios fijos del INE: Atlas de renta de los hogares y Censo de población anual, ambos por sección censal
+        // y municipio. El punto solo sirve para saber en qué sección cae; no se pide nada del edificio.
+        String set = u.getQueryParameter("set");
+        String svc = "censo".equals(set) ? "censo_de_poblacion/MapServer/identify?layers=all:0,1,4&geometry="
+            : "ADRH_atlas_de_distribucion_de_renta_de_los_hogares/MapServer/identify?layers=all:0,2,8&geometry=";
+        return fetch("https://www.ine.es/servergis2/rest/services/ws/" + svc
+            + p + "&geometryType=esriGeometryPoint&sr=4326&tolerance=1&mapExtent=" + e
             + "&imageDisplay=400,400,96&returnGeometry=false&f=json", "application/json", 400000, 2, 20000, "{");
     }
     /** Registros públicos de certificados de eficiencia energética consultables por referencia catastral:
@@ -286,6 +291,18 @@ public final class MainActivity extends Activity {
         CEE_GVA.put("03", "4b777aa6-1012-4a21-a4a8-92c144afb8f6");
         CEE_GVA.put("12", "129e7ec0-1085-4239-a1d5-a9718e3d07f2");
         CEE_GVA.put("46", "4e454fb5-1ba1-4ccd-8191-cc9b3700e47b");
+    }
+    /** Registro abierto de viviendas de uso turístico de la Generalitat Valenciana. Dos consultas fijas: cuántas hay
+        en una parcela catastral (prefijo de 14 caracteres) o en un municipio (códigos INE). Solo referencia, fecha y plazas. */
+    private static WebResourceResponse vut(Uri u) {
+        String prov = u.getQueryParameter("prov"), rc = u.getQueryParameter("rc"), mun = u.getQueryParameter("mun");
+        if (prov == null || !CEE_GVA.containsKey(prov)) return failed();
+        String q;
+        if (rc != null && rc.matches("[0-9A-Z]{14}")) q = "q=" + Uri.encode("{\"ref_catastral\":\"" + rc + ":*\"}") + "&plain=false&limit=400";
+        else if (mun != null && mun.matches("\\d{3}")) q = "filters=" + Uri.encode("{\"cod_provincia\":\"" + prov + "\",\"cod_municipio\":\"" + mun + "\"}") + "&limit=0";
+        else return failed();
+        return fetch("https://dadesobertes.gva.es/api/3/action/datastore_search?resource_id=b1bdc28e-9813-422a-ab7a-63c21290493d&"
+            + q + "&fields=" + Uri.encode("ref_catastral,fecha_alta,plazas_totales"), "application/json", 300000, 2, 20000, "{");
     }
     private static WebResourceResponse cee(Uri u) {
         String rc = u.getQueryParameter("rc"), prov = u.getQueryParameter("prov");
@@ -323,15 +340,37 @@ public final class MainActivity extends Activity {
             + "nwr(around:1000," + c + ")[amenity~\"^(theatre|cinema|arts_centre|community_centre)$\"];"
             + "nwr(around:1000," + c + ")[tourism~\"^(museum|gallery|attraction)$\"];"
             + "nwr(around:600," + c + ")[leisure=pitch];"
-            + ");out center meta qt;";
-        // Overpass es un servicio comunitario con picos de carga: se prueba el principal y dos réplicas públicas fijas,
-        // con más tiempo de lectura y comprobando que el cuerpo es JSON (las réplicas devuelven a veces HTML de error con 200).
-        // Si el principal está saturado (429/504) se prueba una réplica y se vuelve a él tras una pausa corta.
-        for (int i = 0; i < OVERPASS.length; i++) {
-            if (i == 2) try { Thread.sleep(2500); } catch (InterruptedException e) { return failed(); }
-            WebResourceResponse r = fetch(OVERPASS[i] + "?data=" + Uri.encode(q), "application/json", 6000000, 1, 30000, "{");
-            if (r.getStatusCode() == 200 && overpassOk(r)) return r;
-        }
+            + ");out tags center qt;";
+        // Overpass es comunitario y a veces se satura. Se lanzan a la vez el servidor principal y una réplica y vale
+        // la primera respuesta JSON correcta; si ambos fallan, se prueban las otras dos réplicas. Todo en 25 s como
+        // máximo: la página nunca se queda esperando indefinidamente.
+        final String data = "?data=" + Uri.encode(q);
+        final long deadline = System.currentTimeMillis() + 25000;
+        String[][] rounds = {{OVERPASS[0], OVERPASS[1]}, {OVERPASS[2], OVERPASS[3]}};
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (String[] round : rounds) {
+                long left = deadline - System.currentTimeMillis();
+                if (left < 3000) break;
+                final int readMs = (int) Math.min(22000, left);
+                java.util.concurrent.ExecutorCompletionService<WebResourceResponse> done = new java.util.concurrent.ExecutorCompletionService<>(pool);
+                for (final String host : round) done.submit(new java.util.concurrent.Callable<WebResourceResponse>() {
+                    @Override public WebResourceResponse call() {
+                        WebResourceResponse r = fetch(host + data, "application/json", 6000000, 1, readMs, "{");
+                        return r.getStatusCode() == 200 && overpassOk(r) ? r : null;
+                    }
+                });
+                for (int i = 0; i < round.length; i++) {
+                    long wait = deadline - System.currentTimeMillis();
+                    if (wait <= 0) return failed();
+                    java.util.concurrent.Future<WebResourceResponse> f = done.poll(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (f == null) return failed();
+                    try { WebResourceResponse r = f.get(); if (r != null) return r; } catch (java.util.concurrent.ExecutionException e) { /* siguiente */ }
+                }
+            }
+        } catch (InterruptedException e) {
+            return failed();
+        } finally { pool.shutdownNow(); }
         return failed();
     }
     /** Enlaces externos permitidos: se abren en el navegador del sistema, nunca dentro de la app. */
@@ -469,6 +508,7 @@ public final class MainActivity extends Activity {
                     case "/wiki": return wiki(u);
                     case "/ine": return ine(u);
                     case "/cee": return cee(u);
+                    case "/vut": return vut(u);
                     case "/catastro/rc": return reference(u);
                     case "/catastro/parcel": return parcel(u);
                     case "/catastro/buildings": return buildings(u);

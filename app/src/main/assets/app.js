@@ -154,8 +154,8 @@ $('help').onclick=()=>dialog('Cómo leer el mapa',[
   'Las capas autonómicas (en la Comunitat Valenciana: PATRICOVA, planeamiento, incendios e interfaz forestal) aparecen cuando el ámbito elegido las tiene.',
   'Una zona sin color puede ser falta de cobertura: no certifica ausencia de riesgo.']);
 $('privacy').onclick=()=>dialog('Fuentes y privacidad',[
-  'VeriCasa 0.6.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
-  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
+  'VeriCasa 0.7.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
+  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y censo de población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), el registro de viviendas turísticas de la Generalitat Valenciana (la referencia de la parcela y el código de municipio), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
   'Del Catastro solo se piden datos no protegidos. Nunca titulares ni valores catastrales.',
   'Las conclusiones, la vista 3D, el sol por fachada y la economía se calculan en el dispositivo. No sustituyen una tasación, un estudio técnico ni el asesoramiento fiscal.',
   'En el dispositivo se guardan: lugares guardados, ámbito elegido, parámetros económicos, tu selección del informe y tus notas. Sin cuenta, GPS ni analítica.']);
@@ -175,15 +175,18 @@ let A={key:''},geom=null,seq=0;
 // Por defecto el visor muestra solo la ortofoto; parcela, edificios y servicios se añaden si la persona quiere.
 const show={parcel:false,buildings:false,pois:false};
 function resetAnalysis(){seq++;A={key:coord(point),at:{...point},started:false,raw:{},src:{},facade:null,unitPick:''}}
-async function getJson(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.json()}
+// Ninguna consulta puede dejar la pantalla «consultando» para siempre: si la fuente no contesta, se aborta
+// y la ficha muestra el enlace al visor oficial y el botón de reintento.
+async function getJson(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||(/^\/osm/.test(url)?40000:30000));
+  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}}
 async function getText(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.text()}
 const ll=p=>'lat='+p.lat.toFixed(6)+'&lon='+p.lon.toFixed(6);
 const SOURCE_NAMES={rc:'Catastro · referencia por coordenadas',catastro:'Catastro · parcela y edificios INSPIRE',dnp:'Catastro · datos no protegidos',
   inund:'MITECO · SNCZI (inundación)',sismo:'IGN · peligrosidad sísmica',ruido:'MITECO · mapas estratégicos de ruido',radon:'CSN vía SIU · potencial de radón',
-  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',osm:'OpenStreetMap · Overpass API',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',cee:'Registro de certificados energéticos',
+  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',osm:'OpenStreetMap · Overpass API',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',censo:'INE · Censo anual de población por sección',vut:'Generalitat Valenciana · Registro de viviendas de uso turístico',vutmun:'Generalitat Valenciana · Registro de viviendas de uso turístico',cee:'Registro de certificados energéticos',
   cv_plan:'ICV · planeamiento urbanístico',cv_patricova:'Generalitat Valenciana · PATRICOVA',cv_incendios:'ICV · incendios forestales',cv_lotup:'Generalitat Valenciana · LOTUP DA7'};
-const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['ine','osm','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
-const VISOR={wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
+const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['ine','censo','vut','vutmun','osm','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
+const VISOR={censo:'https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177012',vut:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',vutmun:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
   inund:'https://sig.mapama.gob.es/geoportal/',sismo:'https://www.ign.es/web/ign/portal/sis-peligrosidad-sismica',ruido:'https://sig.mapama.gob.es/geoportal/',
   radon:'https://www.csn.es/mapa-del-potencial-de-radon-en-espana',plan:'https://mapas.fomento.gob.es/VisorSIU/',suelo:'https://mapas.fomento.gob.es/VisorSIU/',sector:'https://mapas.fomento.gob.es/VisorSIU/',
   osm:'https://www.openstreetmap.org/',cv_plan:'https://visor.gva.es/visor/?capas=spaicv0702_plan_clasificacion',cv_patricova:'https://visor.gva.es/visor/',cv_incendios:'https://visor.gva.es/visor/',cv_lotup:'https://visor.gva.es/visor/'};
@@ -220,6 +223,12 @@ function analyze(){
   run('osm',async()=>{const j=await getJson('/osm?'+ll(at));return Object.assign(Sources.parseOsm(j,at),{social:Social.osmCounts(j,at)})},1);
   // Social sensing gratuito: artículos de Wikipedia y fotos de Commons geolocalizados alrededor.
   run('ine',async()=>{const r=Social.parseIne(await getJson('/ine?'+ll(at)));if(!r)throw Error();return r},1);
+  // Censo anual por sección; con el código de municipio se cuentan los pisos turísticos registrados (C. Valenciana).
+  run('censo',async()=>{const r=Social.parseCenso(await getJson('/ine?set=censo&'+ll(at)));if(!r)throw Error();return r},1).then(()=>{
+    const c=a.raw.censo,cu=c&&!c.empty&&((c.seccion&&c.seccion.cumun)||(c.municipio&&c.municipio.cumun))||'';
+    if(stale()||!/^\d{5}$/.test(cu)||!CEE_GVA.includes(cu.slice(0,2)))return;
+    run('vutmun',async()=>{const r=Social.parseVut(await getJson('/vut?prov='+cu.slice(0,2)+'&mun='+cu.slice(2)));if(!r)throw Error();return r},1);
+  });
   run('wiki',async()=>{
     const [wp,cm]=await Promise.all(['wp','commons'].map(k=>getJson('/wiki?site='+k+'&'+ll(at)).then(Social.geosearch).catch(()=>null)));
     if(!wp&&!cm)throw Error();return {wp,commons:cm};
@@ -248,6 +257,7 @@ async function catastro(a,id){
   // Parcela con varios inmuebles: se filtra por el portal buscado y se preselecciona el de la puerta y planta indicadas.
   if(dnp&&dnp.ok&&dnp.units){a.match=Sources.matchUnits(dnp.units,a.at.unit);if(a.match.best&&!a.unitPick){a.unitAuto=true;pickUnit(a.match.best.rc)}else loadCee(a,id,rc14)}
   else if(dnp&&dnp.ok&&dnp.unit)loadCee(a,id,dnp.unit.rc);
+  loadVut(a,id,rc14);
   geom=parcels.length||parts.length?{at:a.at,rc:rc14,parcel:parcels[0]||null,parts}:null;
   drawOverlay();renderPanel();
 }
@@ -268,6 +278,15 @@ async function loadCee(a,id,rc){
   try{const p=Sources.parseCee(await getJson('/cee?rc='+rc+'&prov='+prov));if(stale())return;if(!p)throw Error();
     a.raw.cee={...p,rc14:rc.slice(0,14)};a.src.cee={status:'ok',at:new Date()}}
   catch{if(stale())return;a.src.cee={status:'error',at:new Date()}}
+  renderPanel();
+}
+/* Pisos turísticos registrados en la misma parcela catastral (registro abierto de la Generalitat Valenciana). */
+async function loadVut(a,id,rc14){
+  const prov=provCode(a),stale=()=>id!==seq||a!==A;
+  if(!CEE_GVA.includes(prov)||!/^[0-9A-Z]{14}$/.test(rc14))return;
+  a.src.vut={status:'loading'};renderPanel();
+  try{const r=Social.parseVut(await getJson('/vut?prov='+prov+'&rc='+rc14));if(stale())return;if(!r)throw Error();a.raw.vut=r;a.src.vut={status:'ok',at:new Date()}}
+  catch{if(stale())return;a.src.vut={status:'error',at:new Date()}}
   renderPanel();
 }
 async function pickUnit(rc){
@@ -479,6 +498,16 @@ function buildFacts(){
     for(const row of cen.rows)f('social',row.label,row.value,'oficial',{source:SOURCE_NAMES.ine,at:s.ine.at,verify:VISOR.ine,data:{census:row.key,sec:row.sec,mun:row.mun,unit:row.unit,town:cen.town},note});
   }else if(r.ine&&r.ine.empty)f('social','Renta y población','El INE no publica datos para este punto','desconocido',{source:SOURCE_NAMES.ine,at:s.ine.at,verify:VISOR.ine,note:'Puede ser una zona sin población residente o fuera de las secciones del Atlas.'});
   else if(failed('ine'))unavailable('social','Renta y población del barrio','ine');
+  // Censo anual y pisos turísticos: quién vive en la sección y cuánta vivienda se ha ido al turismo.
+  const dn=r.dnp&&r.dnp.ok&&r.dnp.units,homes=dn?(dn.filter(u=>/resid|vivienda/i.test(u.uso||'')).length||dn.length):null;
+  const ppl=Social.people(r.censo,{building:r.vut,dwellings:homes,town:r.vutmun});
+  if(ppl){
+    const note='Censo anual de población del INE, '+ppl.periodo+'. '+(ppl.section?'Datos de la sección censal '+ppl.code+', no de tu edificio.':'No hay dato de la sección: se muestra el municipio.');
+    const vnote='Registro oficial de la Generalitat Valenciana. Cuenta las viviendas inscritas; no detecta las que se alquilan sin registrar ni confirma que sigan activas.';
+    for(const row of ppl.rows){const v=/^vut/.test(row.key),k=row.key==='vut_edificio'?'vut':row.key==='vut_municipio'?'vutmun':'censo';
+      f('social',row.label,row.value,'oficial',{source:SOURCE_NAMES[k],at:(s[k]||{}).at,verify:VISOR[k],data:{census:row.key,sec:row.sec,mun:row.mun,unit:row.unit,town:ppl.town},note:v?vnote:note})}
+  }else if(r.censo&&r.censo.empty)f('social','Población','El INE no publica datos para esta zona','desconocido',{source:SOURCE_NAMES.censo,at:s.censo.at,verify:VISOR.censo});
+  if(failed('vut'))unavailable('social','Pisos turísticos en tu edificio','vut');
   // Vida de calle (social sensing con datos abiertos y colaborativos)
   const soc=osm&&osm.ok&&osm.social,wk=r.wiki;
   if(soc||wk){
@@ -497,9 +526,9 @@ function buildFacts(){
   }else if(failed('osm')&&failed('wiki'))unavailable('social','Vida de calle','wiki');
   {
     const read=soc||wk?Social.read(soc||null,wk&&wk.wp,wk&&wk.commons):null;
-    const parts=[...(cen?cen.tags.map(t=>t.text):[]),...(read&&read.profile?[read.profile.replace(/\.$/,'').toLowerCase()]:[])];
+    const parts=[...(cen?cen.tags.map(t=>t.text):[]),...(ppl?ppl.tags.map(t=>t.text):[]),...(read&&read.profile?[read.profile.replace(/\.$/,'').toLowerCase()]:[])];
     if(parts.length){const t=parts.join(', ');
-      f('social','Perfil del barrio',t.charAt(0).toUpperCase()+t.slice(1)+'.','calculo',{source:'Cálculo de VeriCasa sobre INE, OpenStreetMap, Wikipedia y Commons',data:{profile:true,tags:cen?cen.tags.map(t=>t.key):[]},
+      f('social','Perfil del barrio',t.charAt(0).toUpperCase()+t.slice(1)+'.','calculo',{source:'Cálculo de VeriCasa sobre INE, registro turístico, OpenStreetMap, Wikipedia y Commons',data:{profile:true,tags:[...(cen?cen.tags:[]),...(ppl?ppl.tags:[])].map(t=>t.key)},
         note:'Resumen automático de los indicadores. Los de renta y edad son oficiales (INE); los de actividad, colaborativos: las zonas poco mapeadas salen con menos actividad de la real.'})}
   }
   if(a.started)f('conectividad','Cobertura de fibra y móvil','Sin fuente abierta por dirección','desconocido',{note:'El Ministerio solo publica informes de cobertura agregados. Consulta a las operadoras con la dirección exacta.'});
@@ -754,10 +783,10 @@ function renderPanel(){
       return el('div',{class:'cmp'},el('span',{class:'cbar sec',style:'width:'+w(d.sec)}),el('span',{class:'cbar mun',style:'width:'+w(d.mun)}))};
     body.push(el('div',{class:'card who'},el('h3',{},'Quién vive aquí'),
       prof?el('p',{class:'pprof'},prof.value):null,
-      cen.length?el('p',{class:'hint'},'Datos oficiales del INE de tu sección censal comparados con ',el('b',{},town||'el municipio'),'. ',el('span',{class:'sw csec'}),' Tu zona ',el('span',{class:'sw cmun'}),' Municipio'):null,
-      ...cen.map(f=>el('div',{class:'crow'},el('span',{class:'clabel'},f.label),el('span',{class:'cval'},f.value.replace(/ · [^·]*$/,'').replace(/ \(.*frente a.*\)$/,'')),bars(f))),
-      !cen.length?scanning(['ine']):null,
-      !cen.length&&!loadingKeys(['ine']).length?el('p',{class:'empty'},'Sin datos del INE para este punto.'):null));
+      cen.length?el('p',{class:'hint'},'Datos oficiales (INE y registro turístico) de tu sección censal comparados con ',el('b',{},town||'el municipio'),'. ',el('span',{class:'sw csec'}),' Tu zona ',el('span',{class:'sw cmun'}),' Municipio'):null,
+      ...cen.map(f=>el('div',{class:'crow'},el('span',{class:'clabel'},f.label),el('span',{class:'cval'},f.value.replace(/ · [^·:]*: [^·]*$/,'').replace(/ \(.*frente a.*\)$/,'')),bars(f))),
+      scanning(['ine','censo','vut','vutmun']),
+      !cen.length&&!loadingKeys(['ine','censo']).length?el('p',{class:'empty'},(A.src.ine&&A.src.ine.status==='error'&&A.src.censo&&A.src.censo.status==='error')?'El INE no ha respondido. Los datos del barrio siguen en el visor oficial (enlace abajo).':'El INE no publica datos de renta para esta zona.'):null));
     body.push(el('div',{class:'card pulse'},el('h3',{},'Vida de calle'),
       el('p',{class:'hint'},'Lo que la gente mapea en OpenStreetMap, documenta en Wikipedia y fotografía en Wikimedia Commons. Mide actividad, no calidad ni seguridad.'),
       ...list.map(f=>el('div',{class:'meter'},el('span',{class:'mlabel'},f.label),

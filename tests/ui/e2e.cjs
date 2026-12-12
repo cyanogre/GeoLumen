@@ -39,6 +39,8 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     if(p==='/siu'){const l=u.searchParams.get('layer');return json(l==='sector'?'{"results":[]}':l==='cv_patricova'?fx('patricova.json'):fx('siu-'+l+'.json'))}
     if(p==='/osm')return json(fx('osm.json'));
     if(p==='/wiki')return json(fx(u.searchParams.get('site')==='wp'?'wiki-wp.json':'wiki-commons.json'));
+    if(p==='/ine'&&u.searchParams.get('set')==='censo')return json(mode.portales?fx('censo.json').toString().replace(/"00001"/g,'"46999"'):fx('censo.json'));
+    if(p==='/vut'){(mode.vutAsked=mode.vutAsked||[]).push(u.search);return json(fx(u.searchParams.get('rc')?'vut.json':'vut-municipio.json'))}
     if(p==='/ine')return json(fx('ine.json'));
     const f=p.slice(1),ext=f.split('.').pop();
     if(!fs.existsSync(path.join(root,f)))return route.fulfill({status:404});
@@ -100,6 +102,8 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   assert.match(t,/Quién vive aquí/);assert.match(t,/16\.501 €/);assert.match(t,/\+18 % frente a Villa Sintética/);
   assert.match(t,/\+13 % entre 2022 y 2024/);assert.match(t,/22,4 %/);assert.match(t,/70,1 % salarios/);
   assert.match(t,/Renta por encima de la media de Villa Sintética/i);
+  assert.match(t,/1200 vecinos en tu sección censal · \+9 % desde 2024/);assert.match(t,/12\.000 hab\.\/km²/);
+  assert.match(t,/Vecinos de nacionalidad extranjera/);assert.match(t,/140 mayores de 64 por cada 100 menores de 16/);
   assert.ok(await page.locator('#panel .who .cbar').count()>=8);assert.match(t,/Vida de calle/);assert.match(t,/31 comercios y 16 restaurantes o cafés a 400 m/);
   assert.match(t,/Ocio nocturno/);assert.match(t,/7 bares, pubs o discotecas a 250 m/);
   assert.match(t,/120 fotos en Wikimedia Commons/);assert.match(t,/Plaza Sintética/);assert.match(t,/Perfil del barrio/);
@@ -191,6 +195,11 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   for(const r of ['Inundación','Mar y costa','Terremotos','Ruido por la noche \\(Ln\\)','Radón','Incendio forestal','Deslizamientos'])assert.match(t,new RegExp(r));
   assert.equal(await page.locator('#panel .key .epc .on').textContent(),'E');
   if(shots)await page.locator('#panel .key').screenshot({path:path.join(shots,'lo-importante.png')});
+  // Pisos turísticos: los del edificio (prefijo de la parcela) y los del municipio, del registro de la Generalitat.
+  await tabTo('social');await until(/Pisos turísticos en tu edificio/);await until(/150 registrados/);t=await panel();
+  assert.match(t,/3 registrados de \d+ inmuebles de la parcela · 12 plazas/);assert.match(t,/7,5 por cada 1\.000 habitantes/);
+  assert.ok(mode.vutAsked.some(q=>/prov=46&rc=0000002BB0000B$/.test(q)));assert.ok(mode.vutAsked.some(q=>/prov=46&mun=999$/.test(q)));
+  assert.match(t,/Edificio con pisos turísticos/i);
   reset();
   // 13. Comunitat Valenciana: provincia y municipio salen del resultado y se activan las fuentes del ICV.
   mode.valencia=true;await page.fill('#query','calle sintetica 3');await page.click('#search .solid');await page.click('#results button');

@@ -128,7 +128,8 @@ const Social=(()=>{
     }
     const hog=s?S.rentaHogar:M.rentaHogar;
     if(hog!=null)rows.push({key:'hogar',label:'Renta neta media por hogar',value:eur(hog)+vs(S.rentaHogar,M.rentaHogar,eur),sec:hog,mun:s?M.rentaHogar:null,unit:'€'});
-    if(s&&p&&S.rentaPersona!=null&&p.ind.rentaPersona!=null&&p.periodo&&s.periodo&&p.periodo!==s.periodo){
+    // Solo si es la misma sección: el INE renumera secciones entre años y comparar dos zonas distintas engañaría.
+    if(s&&p&&p.code===s.code&&S.rentaPersona!=null&&p.ind.rentaPersona!=null&&p.periodo&&s.periodo&&p.periodo!==s.periodo){
       const d=diff(S.rentaPersona,p.ind.rentaPersona);
       rows.push({key:'evolucion',label:'Evolución de la renta',value:(d>0?'+':'')+d+' % entre '+p.periodo+' y '+s.periodo+' (en euros corrientes, sin descontar la inflación)'});
       if(d>=12)tags.push({key:'al_alza',text:'rentas al alza'});
@@ -149,6 +150,72 @@ const Social=(()=>{
     const hidden=s&&Object.values(S).some(v=>v==null);
     return {rows,tags,scope,town,periodo:base.periodo,code:s?s.code:'',section:!!s,hidden};
   }
-  return {SIGNALS,CUTS,LEVEL,level,osmCounts,geosearch,read,profile,parseIne,census};
+  /* Censo de población anual del INE por sección censal (servicio censo_de_poblacion): personas, extranjeros,
+     nacidos fuera, índice de envejecimiento y tasa de dependencia. La superficie (Shape_Area, ETRS89 UTM en
+     metros) permite la densidad. Capas: secciones_t, municipios_t y secciones_t-2 para ver la evolución. */
+  function censoLayer(a){
+    const area=ineNum(a.Shape_Area);
+    return {code:String(a.CUSEC||a.CUMUN||''),muni:String(a.NMUN||''),cumun:String(a.CUMUN||''),periodo:String(a.periodo||''),
+      personas:ineNum(a.n_personas),ext:ineNum(a.porc_ext),nacExt:ineNum(a.porc_nac_ext),env:ineNum(a.ind_envejecimiento),dep:ineNum(a.tasa_dependencia),
+      km2:area&&area>1000?area/1e6:null};
+  }
+  function parseCenso(json){
+    if(!json||!Array.isArray(json.results))return null;
+    const by=n=>{const r=json.results.find(x=>x&&x.layerName===n&&x.attributes);return r?censoLayer(r.attributes):null};
+    const seccion=by('censo_secciones_t'),municipio=by('censo_municipios_t'),previo=by('censo_secciones_t-2');
+    if(!seccion&&!municipio)return {ok:true,empty:true};
+    return {ok:true,seccion,municipio,previo};
+  }
+  const num=(n,d=0)=>n.toLocaleString('es-ES',{maximumFractionDigits:d});
+  /* Viviendas de uso turístico del registro abierto de la Generalitat Valenciana (datastore CKAN). Solo se cuentan
+     referencias y plazas: el registro abierto no identifica a los titulares y aquí no se guardan direcciones. */
+  function parseVut(json){
+    const res=json&&json.result;if(!res||!Array.isArray(res.records))return null;
+    const recs=res.records.filter(r=>r&&r.ref_catastral);
+    const plazas=recs.reduce((t,r)=>t+(Number(r.plazas_totales)||0),0);
+    const units=new Set(recs.map(r=>String(r.ref_catastral).toUpperCase()));
+    return {total:typeof res.total==='number'?res.total:recs.length,units:units.size,plazas,latest:recs.map(r=>r.fecha_alta).filter(Boolean)};
+  }
+  /* Lectura del censo y del turismo, con las mismas filas que census(): key, label, value, sec y mun. */
+  function people(c,vut){
+    if(!c||!c.ok||c.empty)return null;
+    const s=c.seccion,m=c.municipio,p=c.previo,town=(m&&m.muni)||(s&&s.muni)||'el municipio',rows=[],tags=[];
+    const base=s||m;
+    if(base.personas!=null){
+      let v=num(base.personas)+(s?' vecinos en tu sección censal':' habitantes');
+      if(s&&p&&p.code===s.code&&p.personas&&p.periodo!==s.periodo){
+        const d=Math.round((s.personas/p.personas-1)*100);v+=' · '+(d>0?'+':'')+d+' % desde '+p.periodo;
+        if(d>=8)tags.push({key:'crece',text:'población creciendo'});else if(d<=-5)tags.push({key:'decrece',text:'población menguando'});
+      }
+      rows.push({key:'personas',label:'Población',value:v});
+    }
+    const dens=x=>x&&x.personas!=null&&x.km2?x.personas/x.km2:null,ds=s?dens(s):null,dm=dens(m);
+    if(ds!=null||dm!=null){
+      const v=ds!=null?ds:dm;
+      rows.push({key:'densidad',label:'Densidad',value:num(Math.round(v/100)*100)+' hab./km²'+(ds!=null&&dm!=null?' · '+town+': '+num(Math.round(dm/100)*100):''),sec:v,mun:ds!=null?dm:null,unit:'hab./km²'});
+      if(v>=20000)tags.push({key:'densa',text:'zona muy densa'});
+    }
+    const pick=k=>s&&s[k]!=null?s[k]:m?m[k]:null,cmp=(k,f)=>s&&s[k]!=null&&m&&m[k]!=null?' · '+town+': '+f(m[k]):'';
+    const ext=pick('ext');
+    if(ext!=null){
+      rows.push({key:'extranjeros',label:'Vecinos de nacionalidad extranjera',value:pct(ext)+cmp('ext',pct),sec:ext,mun:s&&m?m.ext:null,unit:'%'});
+      if(s&&m&&m.ext!=null&&(ext>=m.ext+10||ext>=30))tags.push({key:'internacional',text:'barrio muy internacional'});
+    }
+    const nac=pick('nacExt');if(nac!=null)rows.push({key:'nacext',label:'Nacidos en el extranjero',value:pct(nac)+cmp('nacExt',pct),sec:nac,mun:s&&m?m.nacExt:null,unit:'%'});
+    const env=pick('env');if(env!=null)rows.push({key:'envejecimiento',label:'Índice de envejecimiento',value:num(env)+' mayores de 64 por cada 100 menores de 16'+cmp('env',x=>num(x)),sec:env,mun:s&&m?m.env:null});
+    const dep=pick('dep');if(dep!=null)rows.push({key:'dependencia',label:'Tasa de dependencia',value:pct(dep)+' (menores de 16 y mayores de 64 por cada 100 en edad de trabajar)'+cmp('dep',pct)});
+    if(vut&&vut.building&&vut.building.units!=null){
+      const b=vut.building,of=vut.dwellings?' de '+vut.dwellings+' inmuebles de la parcela':'';
+      rows.push({key:'vut_edificio',label:'Pisos turísticos en tu edificio',value:b.units?b.units+' registrados'+of+' · '+b.plazas+' plazas':'Ninguno registrado en esta parcela'});
+      if(b.units>=3||(vut.dwellings&&b.units/vut.dwellings>=0.15))tags.push({key:'turistico',text:'edificio con pisos turísticos'});
+    }
+    if(vut&&vut.town&&vut.town.total!=null){
+      const hab=m&&m.personas?vut.town.total/m.personas*1000:null;
+      rows.push({key:'vut_municipio',label:'Pisos turísticos en '+town,value:num(vut.town.total)+' registrados'+(hab!=null?' · '+num(hab,1)+' por cada 1.000 habitantes':''),sec:hab,unit:'‰'});
+      if(hab!=null&&hab>=15)tags.push({key:'turistica',text:'municipio muy turístico'});
+    }
+    return {rows,tags,town,periodo:base.periodo,code:s?s.code:'',section:!!s,cumun:(s&&s.cumun)||(m&&m.cumun)||''};
+  }
+  return {SIGNALS,CUTS,LEVEL,level,osmCounts,geosearch,read,profile,parseIne,census,parseCenso,parseVut,people};
 })();
 if(typeof module!=='undefined')module.exports=Social;

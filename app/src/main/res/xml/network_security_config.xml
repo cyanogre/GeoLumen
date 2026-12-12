@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El INE (ine.es) usa un certificado de la FNMT («AC Componentes Informáticos») cuya raíz no está en el almacén
+     de Android y no envía el intermedio. Solo para ine.es se añaden la raíz AC RAIZ FNMT-RCM
+     (SHA-256 EB:C5:57:0C:29:01:8C:4D:67:B1:AA:12:7B:AF:12:F7:03:B4:61:1E:BC:17:B7:DA:B5:57:38:94:17:9B:93:FA)
+     y su intermedio (SHA-256 F0:38:42:1F:07:F2:0D:63:A2:0D:36:91:E5:A1:78:AB:84:59:EB:E5:70:C1:64:7B:76:90:55:4E:F2:38:76:AB),
+     publicados por la FNMT en www.cert.fnmt.es. El resto de dominios usa solo el almacén del sistema. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system"/></trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">ine.es</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="@raw/fnmt_raiz"/>
+            <certificates src="@raw/fnmt_componentes"/>
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
