@@ -154,8 +154,8 @@ $('help').onclick=()=>dialog('Cómo leer el mapa',[
   'Las capas autonómicas (en la Comunitat Valenciana: PATRICOVA, planeamiento, incendios e interfaz forestal) aparecen cuando el ámbito elegido las tiene.',
   'Una zona sin color puede ser falta de cobertura: no certifica ausencia de riesgo.']);
 $('privacy').onclick=()=>dialog('Fuentes y privacidad',[
-  'VeriCasa 0.9.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
-  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y censo de población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), el registro de viviendas turísticas de la Generalitat Valenciana (la referencia de la parcela y el código de municipio), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
+  'VeriCasa 0.10.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
+  'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y censo de población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), el registro de viviendas turísticas de la Generalitat Valenciana (la referencia de la parcela y el código de municipio), OpenFreeMap y Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
   'Del Catastro solo se piden datos no protegidos. Nunca titulares ni valores catastrales.',
   'Las conclusiones, la vista 3D, el sol por fachada y la economía se calculan en el dispositivo. No sustituyen una tasación, un estudio técnico ni el asesoramiento fiscal.',
   'En el dispositivo se guardan: lugares guardados, ámbito elegido, parámetros económicos, tu selección del informe y tus notas. Sin cuenta, GPS ni analítica.']);
@@ -177,8 +177,49 @@ const show={parcel:false,buildings:false,pois:false};
 function resetAnalysis(){seq++;A={key:coord(point),at:{...point},started:false,raw:{},src:{},facade:null,unitPick:''}}
 // Ninguna consulta puede dejar la pantalla «consultando» para siempre: si la fuente no contesta, se aborta
 // y la ficha muestra el enlace al visor oficial y el botón de reintento.
+// Si falla, el error lleva el motivo que da la app nativa (servidor y código) para poder decir qué ha pasado.
+const why=async r=>{let m='';try{m=(await r.json()).error||''}catch{}return Error(m||'HTTP '+r.status)};
+const timeout=e=>e&&e.name==='AbortError'?Error('sin respuesta en el tiempo límite'):e;
 async function getJson(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||(/^\/osm/.test(url)?40000:30000));
-  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw await why(r);return await r.json()}catch(e){throw timeout(e)}finally{clearTimeout(t)}}
+// Tesela vectorial (protobuf). El servidor la manda comprimida; si llega sin descomprimir se descomprime aquí.
+async function getTile(t,ms){const c=new AbortController(),k=setTimeout(()=>c.abort(),ms||20000);
+  try{const r=await fetch('/tiles?z='+t.z+'&x='+t.x+'&y='+t.y,{signal:c.signal});if(!r.ok)throw await why(r);
+    let b=new Uint8Array(await r.arrayBuffer());
+    if(b[0]===0x1f&&b[1]===0x8b&&typeof DecompressionStream!=='undefined')b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    return b}catch(e){throw timeout(e)}finally{clearTimeout(k)}}
+/* Servicios cercanos desde las teselas vectoriales de OpenStreetMap: unas pocas descargas de un CDN, sin límite por IP.
+   Cubren algo más de 1,5 km alrededor del punto; lo más lejano (hospitales, estaciones, playas) lo completa Overpass. */
+const TILE_R=1600;
+async function tileElements(at){
+  const tiles=Mvt.cover(at,TILE_R);
+  const lists=await Promise.all(tiles.map(async t=>{let e;for(let i=0;i<2;i++){try{return Mvt.elements(Mvt.decode(await getTile(t),['poi','landcover']),t,at)}catch(x){e=x}}throw e}));
+  return {elements:Mvt.merge(lists,at),reach:Mvt.reach(at,tiles)};
+}
+/** Servicios: teselas primero; si fallan, la consulta Overpass completa como antes. */
+async function loadOsm(at){
+  try{const t=await tileElements(at),p=Sources.parseOsm({elements:t.elements},at);return Object.assign(p,{elements:t.elements,via:'tiles',reach:t.reach})}
+  catch(e){
+    let j;try{j=await getJson('/osm?'+ll(at))}catch(o){throw Error('teselas: '+e.message+' · Overpass: '+o.message)}
+    const p=Sources.parseOsm(j,at);if(!p.ok)throw Error('Overpass: respuesta no válida');return Object.assign(p,{elements:j.elements,via:'overpass'})}
+}
+/** OpenStreetMap: teselas (servicios y pulso a la vez). Si hubo que tirar de Overpass, el pulso va en una segunda
+    consulta. Después, Overpass ligero para hospitales, estaciones y playas más allá de lo que cubren las teselas. */
+function osmRun(a,id,run){
+  const stale=()=>id!==seq||a!==A;
+  const lejos=()=>run('lejos',async()=>{const p=Sources.parseOsm(await getJson('/osm?set=lejos&'+ll(a.at)),a.at);if(!p.ok)throw Error('Overpass: respuesta no válida');return p},1);
+  const pulso=()=>run('pulso',async()=>{const j=await getJson('/osm?set=pulso&'+ll(a.at));if(!j||!Array.isArray(j.elements))throw Error('Overpass: respuesta no válida');return {elements:j.elements}},1);
+  return run('osm',()=>loadOsm(a.at)).then(()=>{if(stale())return;const o=a.raw.osm;
+    if(o&&o.via==='tiles'){a.raw.pulso={elements:[]};a.src.pulso={status:'ok',at:new Date()};return lejos()}
+    if(o)return pulso()});
+}
+/** Lista de servicios con lo lejano de Overpass añadido (sin repetir lo que ya trae la tesela). */
+function osmView(r){
+  const o=r.osm;if(!o||!o.ok)return o;
+  const far=r.lejos&&r.lejos.ok?r.lejos.items:[];if(!far.length)return o;
+  const ids=new Set(o.items.map(i=>i.osm));
+  return Object.assign({},o,{items:[...o.items,...far.filter(i=>!ids.has(i.osm))].sort((x,y)=>x.distance-y.distance)});
+}
 // Texto con el juego de caracteres que declara la respuesta (el Catastro sirve ISO-8859-1) y el mismo corte por tiempo.
 async function getText(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||30000);
   try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);
@@ -187,10 +228,10 @@ async function getText(url,ms){const c=new AbortController(),t=setTimeout(()=>c.
 const ll=p=>'lat='+p.lat.toFixed(6)+'&lon='+p.lon.toFixed(6);
 const SOURCE_NAMES={rc:'Catastro · referencia por coordenadas',catastro:'Catastro · parcela y edificios INSPIRE',dnp:'Catastro · datos no protegidos',
   inund:'MITECO · SNCZI (inundación)',sismo:'IGN · peligrosidad sísmica',ruido:'MITECO · mapas estratégicos de ruido',radon:'CSN vía SIU · potencial de radón',
-  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',valores:'Catastro · mapa de valores (informe anual del mercado inmobiliario)',ponencia:'Catastro · ponencia de valores',osm:'OpenStreetMap · Overpass API',pulso:'OpenStreetMap · Overpass API (comercio y hostelería)',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',censo:'INE · Censo anual de población por sección',vut:'Generalitat Valenciana · Registro de viviendas de uso turístico',vutmun:'Generalitat Valenciana · Registro de viviendas de uso turístico',cee:'Registro de certificados energéticos',
+  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',valores:'Catastro · mapa de valores (informe anual del mercado inmobiliario)',ponencia:'Catastro · ponencia de valores',osm:'OpenStreetMap · teselas vectoriales (OpenFreeMap) y Overpass API',pulso:'OpenStreetMap · comercio y hostelería',lejos:'OpenStreetMap · Overpass API (hospitales, estaciones y playas lejanos)',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',censo:'INE · Censo anual de población por sección',vut:'Generalitat Valenciana · Registro de viviendas de uso turístico',vutmun:'Generalitat Valenciana · Registro de viviendas de uso turístico',cee:'Registro de certificados energéticos',
   cv_plan:'ICV · planeamiento urbanístico',cv_patricova:'Generalitat Valenciana · PATRICOVA',cv_incendios:'ICV · incendios forestales',cv_lotup:'Generalitat Valenciana · LOTUP DA7'};
-const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee','valores','ponencia'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['ine','censo','vut','vutmun','osm','pulso','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
-const VISOR={valores:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',ponencia:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',pulso:'https://www.openstreetmap.org/',censo:'https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177012',vut:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',vutmun:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
+const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee','valores','ponencia'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm','lejos'],social:['ine','censo','vut','vutmun','osm','pulso','wiki'],conectividad:['osm','lejos'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
+const VISOR={valores:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',ponencia:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',pulso:'https://www.openstreetmap.org/',lejos:'https://www.openstreetmap.org/',censo:'https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177012',vut:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',vutmun:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
   inund:'https://sig.mapama.gob.es/geoportal/',sismo:'https://www.ign.es/web/ign/portal/sis-peligrosidad-sismica',ruido:'https://sig.mapama.gob.es/geoportal/',
   radon:'https://www.csn.es/mapa-del-potencial-de-radon-en-espana',plan:'https://mapas.fomento.gob.es/VisorSIU/',suelo:'https://mapas.fomento.gob.es/VisorSIU/',sector:'https://mapas.fomento.gob.es/VisorSIU/',
   osm:'https://www.openstreetmap.org/',cv_plan:'https://visor.gva.es/visor/?capas=spaicv0702_plan_clasificacion',cv_patricova:'https://visor.gva.es/visor/',cv_incendios:'https://visor.gva.es/visor/',cv_lotup:'https://visor.gva.es/visor/'};
@@ -203,7 +244,7 @@ function analyze(){
     a.src[key]={status:'loading'};update();
     for(let i=0;;i++){
       try{const v=await fn();if(stale())return;a.raw[key]=v;a.src[key]={status:'ok',at:new Date()};break}
-      catch{if(stale())return;if(i>=retries){a.src[key]={status:'error',at:new Date()};break}await new Promise(r=>setTimeout(r,2500))}
+      catch(e){if(stale())return;if(i>=retries){a.src[key]={status:'error',at:new Date(),why:e&&e.message||''};break}await new Promise(r=>setTimeout(r,2500))}
     }
     update();
   };
@@ -226,10 +267,7 @@ function analyze(){
     if(![...ln,...lden].some(x=>x.ok))throw Error();return {ln,lden};
   });
   for(const k of ['radon','plan','suelo','sector'])run(k,async()=>{const r=Sources.parseIdentify(await getJson('/siu?layer='+k+'&'+ll(at)));if(!r.ok)throw Error();return r});
-  // OpenStreetMap en dos consultas seguidas (Overpass limita las simultáneas por IP): primero los servicios
-  // cercanos, que es lo que más se necesita; después el pulso de comercio y hostelería.
-  const pulso=()=>run('pulso',async()=>{const j=await getJson('/osm?set=pulso&'+ll(at));if(!j||!Array.isArray(j.elements))throw Error();return {elements:j.elements}},1);
-  run('osm',async()=>{const j=await getJson('/osm?'+ll(at));const p=Sources.parseOsm(j,at);if(!p.ok)throw Error();return Object.assign(p,{elements:j.elements})},1).then(()=>{if(!stale())pulso()});
+  osmRun(a,id,run);
   // Social sensing gratuito: artículos de Wikipedia y fotos de Commons geolocalizados alrededor.
   run('ine',async()=>{const r=Social.parseIne(await getJson('/ine?'+ll(at)));if(!r)throw Error();return r},1);
   // Censo anual por sección; con el código de municipio se cuentan los pisos turísticos registrados (C. Valenciana).
@@ -300,10 +338,10 @@ async function loadValores(a,id){
   if(FORAL.includes(del)){a.valoresForal=true;return}
   const key=del+mun;a.src.valores={status:'loading'};renderPanel();
   try{
-    const geo=valoresCache&&valoresCache.key===key?valoresCache.geo:await getJson('/valores?del='+del+'&mun='+mun+'&'+ll(a.at),60000);
+    const geo=valoresCache&&valoresCache.key===key?valoresCache.geo:await getJson('/valores?del='+del+'&mun='+mun+'&'+ll(a.at),90000);
     if(!geo||!Array.isArray(geo.features))throw Error();valoresCache={key,geo};
     if(stale())return;a.raw.valores=Sources.valueZone(geo,a.at);a.src.valores={status:'ok',at:new Date()};
-  }catch{if(stale())return;a.src.valores={status:'error',at:new Date()}}
+  }catch(e){if(stale())return;a.src.valores={status:'error',at:new Date(),why:e&&e.message||''}}
   renderPanel();
 }
 /* Pisos turísticos registrados en la misma parcela catastral (registro abierto de la Generalitat Valenciana). */
@@ -336,7 +374,8 @@ function buildFacts(){
   const notes=[];
   /* Si una consulta automática no responde no se inventa nada: se dice y se ofrece el visor oficial. */
   const unavailable=(section,label,key)=>f(section,label,'Consúltalo en el visor oficial','desconocido',{source:SOURCE_NAMES[key],at:(s[key]||{}).at,verify:VISOR[key],
-    data:{fallback:true},note:'La consulta automática no ha respondido ahora. El dato no se ha inventado ni se da por bueno: ábrelo en la fuente oficial.'});
+    data:{fallback:true},note:'La consulta automática no ha respondido ahora'+reason(key)+'. El dato no se ha inventado ni se da por bueno: ábrelo en la fuente oficial.'});
+  const reason=k=>s[k]&&s[k].why?' (motivo: '+s[k].why+')':'';
   const failed=k=>s[k]&&s[k].status==='error';
   // Inmueble
   const rc=r.rc,carto=a.at.rc?String(a.at.rc).toUpperCase():'';
@@ -440,7 +479,8 @@ function buildFacts(){
             shut.length&&'cerradas al '+names(shut)+' (a menos de 40 m)'].filter(Boolean);
           // Qué hay en las direcciones libres: parques, jardines y playas de OpenStreetMap.
           const seen=[];
-          if(r.osm&&r.osm.ok)for(const it of r.osm.items.filter(i=>['parque','playa'].includes(i.kind)&&i.distance<=(i.kind==='playa'?2500:400))){
+          const ov=osmView(r);
+          if(ov&&ov.ok)for(const it of ov.items.filter(i=>['parque','playa'].includes(i.kind)&&i.distance<=(i.kind==='playa'?2500:400))){
             const [x,y]=to([it.lon,it.lat]),az=(Math.atan2(x,y)*180/Math.PI+360)%360;
             const face=vw.find(v=>Math.abs(((az-v.azimuth+540)%360)-180)<=45&&(v.open>=Math.min(it.distance,RANGE*0.75)));
             if(face&&seen.length<3)seen.push((it.name||it.label)+' ('+Solar.sector(az)+', '+(it.distance>=1000?(it.distance/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' km':Math.round(it.distance)+' m')+')');
@@ -544,9 +584,12 @@ function buildFacts(){
   if(sec)f('urbanismo','Ámbito o sector de desarrollo',sec.length?sec.map(x=>x.Nombre||x.NOMBRE||x.nombre||x.Denominacion||Object.values(x).find(v=>typeof v==='string'&&v.length>3)).join(', '):'No consta en el SIU','modelo',{source:SOURCE_NAMES.sector,...S('sector')});
   if(a.started)f('urbanismo','Licencias, protección patrimonial y cargas','Consulta en el ayuntamiento','desconocido',{note:'Pide un certificado o cédula urbanística y revisa el Registro de la Propiedad (nota simple).'});
   // Entorno y conectividad
-  const osm=r.osm;let stale=0,total=0;
+  const osm=osmView(r);let stale=0,total=0;
   if(osm&&osm.ok){
     const limit={playa:2500,hospital:6000,tren:3000,bus:800,super:1200,proximidad:1200,centro:1200,parque:1200,juegos:1200,pipican:1200,deporte:1200};
+    // Con teselas, lo que pasa de su alcance solo se sabe si respondió la consulta de lejanos: si no, no se afirma nada más allá.
+    const farOk=osm.via!=='tiles'||(r.lejos&&r.lejos.ok),cap=Math.floor((osm.reach||1500)/100)*100;
+    if(!farOk)for(const k of ['playa','hospital','tren'])limit[k]=Math.min(limit[k],cap);
     for(const [group,kind,label] of Sources.categories){
       const list=osm.items.filter(i=>i.kind===kind),near=list[0],R=limit[kind]||1500;
       const section=group==='transporte'?'conectividad':'entorno';
@@ -554,12 +597,12 @@ function buildFacts(){
         total++;if(near.edited&&now-new Date(near.edited)>5*365.25*864e5)stale++;
         const in500=list.filter(i=>i.distance<=500).length,in1k=list.filter(i=>i.distance<=1000).length;
         f(section,label,(near.name||'Sin nombre')+' · '+Math.round(near.distance)+' m (≈'+Sources.walk(near.distance)+' min a pie)','colaborativo',
-          {source:SOURCE_NAMES.osm,...S('osm'),verify:Sources.osmUrl(near.osm),data:{kind,d:near.distance,min:Sources.walk(near.distance),group},note:'En 500 m: '+in500+' · en 1 km: '+in1k+'. Línea recta; minutos estimados. Editado en OSM: '+(near.edited||'?')+'.'});
-      }else if(['hospital','centro','farmacia','infantil','colegio','super','proximidad','bus','tren','parque','pipican'].includes(kind))f(section,label,'Ninguno en OSM a menos de '+(R>=1000?(R/1000).toLocaleString('es-ES')+' km':R+' m'),'colaborativo',{source:SOURCE_NAMES.osm,...S('osm'),data:{kind,none:true},note:'Puede faltar en OpenStreetMap.'});
+          {source:SOURCE_NAMES.osm,...S('osm'),verify:Sources.osmUrl(near.osm),data:{kind,d:near.distance,min:Sources.walk(near.distance),group},note:'En 500 m: '+in500+' · en 1 km: '+in1k+'. Línea recta; minutos estimados.'+(near.edited?' Editado en OSM: '+near.edited+'.':'')});
+      }else if(['hospital','centro','farmacia','infantil','colegio','super','proximidad','bus','tren','parque','pipican'].includes(kind))f(section,label,'Ninguno en OSM a menos de '+(R>=1000?(R/1000).toLocaleString('es-ES')+' km':R+' m'),'colaborativo',{source:SOURCE_NAMES.osm,...S('osm'),data:{kind,none:true},note:'Puede faltar en OpenStreetMap.'+(!farOk&&['playa','hospital','tren'].includes(kind)?' Más lejos no se ha podido consultar'+reason('lejos')+'.':'')});
     }
   }else if(failed('osm')){
     const at=a.at,mapUrl='https://www.openstreetmap.org/#map=16/'+at.lat.toFixed(5)+'/'+at.lon.toFixed(5);
-    f('entorno','Servicios cercanos','Consúltalos en el mapa de OpenStreetMap','desconocido',{source:SOURCE_NAMES.osm,at:s.osm.at,verify:mapUrl,data:{fallback:true},note:'El servicio Overpass (comunitario) no ha respondido tras dos intentos. Puedes reintentarlo o ver el mapa centrado en el punto.'});
+    f('entorno','Servicios cercanos','Consúltalos en el mapa de OpenStreetMap','desconocido',{source:SOURCE_NAMES.osm,at:s.osm.at,verify:mapUrl,data:{fallback:true},note:'OpenStreetMap no ha respondido'+reason('osm')+'. Puedes reintentarlo o ver el mapa centrado en el punto.'});
   }
   // Quién vive aquí: renta, edad e ingresos de la sección censal (INE, oficial)
   const cen=Social.census(r.ine);
@@ -709,7 +752,7 @@ function keyCard(facts){
   const vm=dataOf('vm'),ov=dataOf('ov'),vs=dataOf('vs');
   box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Valor de mercado de la zona'),
     el('p',{class:'kbig'},vm?vm.value.split(' · ')[0]:loadingKeys(['valores','dnp']).length?'…':'—'),
-    el('p',{class:'knote'},vm?'Vivienda tipo de la zona '+vm.data.zona+' según el Catastro'+(vm.data.year?' (ejercicio '+vm.data.year+')':'')+'. '+(vs?'Suelo: '+vs.value.split(' · ')[1]+'. ':'')+(ov?'Para tu superficie: '+ov.value+'. No es una tasación.':''):A.valoresForal?'En territorio de catastro foral el mapa de valores lo publica la Diputación.':A.src.valores&&A.src.valores.status==='error'?'El Catastro no ha respondido: consulta el mapa de valores en la Sede.':'Mapa de valores del Catastro: aparece cuando se identifica el inmueble.')));
+    el('p',{class:'knote'},vm?'Vivienda tipo de la zona '+vm.data.zona+' según el Catastro'+(vm.data.year?' (ejercicio '+vm.data.year+')':'')+'. '+(vs?'Suelo: '+vs.value.split(' · ')[1]+'. ':'')+(ov?'Para tu superficie: '+ov.value+'. No es una tasación.':''):A.valoresForal?'En territorio de catastro foral el mapa de valores lo publica la Diputación.':A.src.valores&&A.src.valores.status==='error'?'El Catastro no ha respondido'+(A.src.valores.why?' ('+A.src.valores.why+')':'')+': consulta el mapa de valores en la Sede.':'Mapa de valores del Catastro: aparece cuando se identifica el inmueble.')));
   if(vc||vr)box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Valor catastral y de referencia'),
     el('p',{class:'kval'},'El valor catastral es privado: pide al vendedor el recibo del IBI. El de referencia, base mínima del ITP, lo puedes consultar tú con Cl@ve.'),
     link('Sede del Catastro ↗','https://www.sedecatastro.gob.es/')));
@@ -868,10 +911,11 @@ function renderPanel(){
     });
     const misc=of('entorno').filter(f=>!Sources.categories.some(c=>f.label.startsWith(c[2])));
     const i=el('input',{type:'checkbox',checked:show.pois});i.onchange=()=>{show.pois=i.checked;drawOverlay()};
-    const retry=A.src.osm&&A.src.osm.status==='error'?button('Reintentar OpenStreetMap',()=>{A.src.osm={status:'loading'};const a=A,id=seq;renderPanel();
-      getJson('/osm?'+ll(a.at)).then(j=>{if(id!==seq||a!==A)return;const p=Sources.parseOsm(j,a.at);if(!p.ok)throw Error();a.raw.osm=Object.assign(p,{elements:j.elements});a.src.osm={status:'ok',at:new Date()};renderPanel();drawOverlay();
-        return getJson('/osm?set=pulso&'+ll(a.at)).then(k=>{if(id!==seq||a!==A||!k||!Array.isArray(k.elements))return;a.raw.pulso={elements:k.elements};a.src.pulso={status:'ok',at:new Date()};renderPanel()},()=>{})})
-      .catch(()=>{if(id!==seq||a!==A)return;a.src.osm={status:'error',at:new Date()};renderPanel()})},'soft'):null;
+    const retry=A.src.osm&&A.src.osm.status==='error'?button('Reintentar OpenStreetMap',()=>{const a=A,id=seq;
+      osmRun(a,id,async(key,fn,retries=0)=>{if(id!==seq||a!==A)return;a.src[key]={status:'loading'};renderPanel();
+        try{const v=await fn();if(id!==seq||a!==A)return;a.raw[key]=v;a.src[key]={status:'ok',at:new Date()}}
+        catch(e){if(id!==seq||a!==A)return;a.src[key]={status:'error',at:new Date(),why:e&&e.message||''}}
+        renderPanel();drawOverlay()})},'soft'):null;
     body.push(el('div',{class:'card'},el('h3',{},'Servicios cercanos'),factList(misc),...groups,scanning(['osm']),retry,
       el('div',{class:'toggles'},el('label',{class:'switch'},i,'Mostrar en el mapa')),
       el('p',{class:'hint'},'OpenStreetMap es colaborativo: comprueba horarios y servicios en los catálogos oficiales. Distancias en línea recta.')));
@@ -1032,7 +1076,7 @@ function drawOverlay(){
     if(show.parcel&&geom.parcel)add('pc',geom.parcel.polygons.map(d).join(''));
     if(coord(geom.at)!==coord(point)){const [x,y]=P(geom.at.lat,geom.at.lon),c=document.createElementNS(SVG,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',span/90);c.setAttribute('class','qp');svg.append(c)}
   }
-  const osm=A.raw&&A.raw.osm;
+  const osm=A.raw&&osmView(A.raw);
   if(show.pois&&tab==='entorno'&&osm&&osm.ok){
     const seen=new Set();
     for(const i of osm.items){

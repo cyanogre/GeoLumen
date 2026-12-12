@@ -2,6 +2,27 @@
 
 Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.6.0 pone arriba lo que mira quien compra (certificado energético, superficie, año, valor catastral y de referencia, y cada riesgo por separado), elige el piso correcto dentro de la manzana, describe quién vive en el barrio con la estadística oficial del INE y estrena una estética propia. El proyecto vive en GeoLumen.
 
+## Novedades de 0.10.0
+
+- **Servicios cercanos sin depender de Overpass.** En el teléfono, OpenStreetMap se quedaba en «Consultando». Los servidores públicos de Overpass limitan las peticiones por IP, y en redes móviles muchas personas comparten la misma IP (CGNAT). El resultado eran respuestas 429 o 504, o ninguna respuesta. Ahora la fuente principal son las **teselas vectoriales de OpenStreetMap que sirve OpenFreeMap**:
+  - se descargan de un CDN sin clave ni límite por IP;
+  - son entre 4 y 9 teselas de nivel 14, que cubren unos 1,6 km alrededor del punto;
+  - `mvt.js` las decodifica en la página, sin dependencias.
+  - De ellas salen a la vez los servicios (colegios, escuelas infantiles, centros de salud, farmacias, supermercados, paradas, pipicanes, parques, playas…) y el pulso de calle.
+- **Overpass queda como complemento y respaldo:**
+  - una consulta pequeña (`/osm?set=lejos`) busca hospitales a 6 km, estaciones a 3 km y playas a 2,5 km;
+  - si las teselas fallan, se usan las consultas de siempre.
+  - Si la consulta de lejanos no responde, la app no afirma nada más allá del alcance de las teselas.
+- **Ruta nativa `/tiles`.** Solo acepta z=14 y x/y dentro de España. La plantilla de URL se lee del TileJSON de OpenFreeMap y se valida contra una ruta fija de `tiles.openfreemap.org`. No hay proxy libre.
+- **Cada fallo dice por qué.** Java devuelve el motivo en el cuerpo del 503 (servidor y código HTTP, tiempo agotado o respuesta no válida), y la ficha lo muestra. Por ejemplo: «OpenStreetMap no ha respondido (motivo: teselas: … HTTP 503 · Overpass: overpass-api.de: HTTP 429)».
+- **Mapa de valores.**
+  - Si la Sede del Catastro falla, ya no se pide otro año, lo que solo alargaba la espera; se informa del motivo.
+  - El corte en la página sube a 90 s, porque el GeoJSON de un municipio grande pesa varios MB.
+  - El valor de referencia individual de un inmueble no se lee: la Sede lo da solo con identificación (Cl@ve o certificado). La app muestra el valor medio de la zona del mapa de valores y enlaza a la Sede.
+- Pruebas:
+  - `tests/mvt.test.cjs`, con teselas sintéticas codificadas en `tests/lib/mvt-encode.cjs`. Comprueba ids de más de 32 bits, playas como polígonos, esquema OpenMapTiles y teselas truncadas.
+  - Escenarios e2e: servicios desde teselas con hospital lejano por Overpass, respaldo sin teselas, y motivo del fallo.
+
 ## Novedades de 0.9.0
 
 - **Qué revisar por la época de construcción** (`epocas.js`). A partir del año del Catastro se listan las taras típicas de cada periodo, cada una con su norma o la patología documentada:
@@ -157,7 +178,7 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 - [Institut Cartogràfic Valencià](https://icv.gva.es/) (`terramapas.icv.gva.es`, GetFeatureInfo en texto) y [Generalitat Valenciana](https://carto.icv.gva.es/arcgis/rest/services/tm_infraestructuras/ordenacion_territorial/MapServer) (PATRICOVA, identify) reciben las coordenadas del punto solo si está en la Comunitat Valenciana.
 - [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/) recibe las coordenadas del punto o su referencia cuando se consulta la ficha, y sirve la parcela y las partes de edificio INSPIRE del entorno. La actividad Java solo construye tres rutas fijas (`Consulta_RCCOOR`, `wfsCP GetParcel`, `wfsBU` por recuadro ≤ 400 m), valida coordenadas y referencia, y limita tiempo y tamaño. No se consultan titulares. País Vasco y Navarra tienen catastro foral y no están cubiertos.
 - [SIU · Ministerio de Vivienda](https://mapas.fomento.gob.es/arcgis/rest/services/SIU) sirve el potencial de radón del CSN, las clases de suelo, el planeamiento vigente y los ámbitos (identify en el punto).
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) vía Overpass API, con una consulta fija por coordenadas. Datos © colaboradores de OSM, ODbL.
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) en teselas vectoriales de [OpenFreeMap](https://openfreemap.org/) (esquema OpenMapTiles) y, para lo lejano o como respaldo, vía Overpass API con consultas fijas por coordenadas. Datos © colaboradores de OSM, ODbL.
 - [Wikipedia](https://es.wikipedia.org/) y [Wikimedia Commons](https://commons.wikimedia.org/) reciben las coordenadas del punto (geosearch, sin cuenta ni clave) para el pulso social.
 - [INE](https://www.ine.es/) recibe las coordenadas del punto para el Atlas de Distribución de Renta de los Hogares (servicio ArcGIS, sección censal y municipio).
 - Los registros abiertos de certificados energéticos de la [Generalitat Valenciana](https://dadesobertes.gva.es/) y de [Cataluña](https://analisi.transparenciacatalunya.cat/) reciben solo la referencia catastral del inmueble (o de la parcela, en Cataluña). No contienen titulares.
@@ -172,5 +193,5 @@ El script `bash build-apk.sh` ofrece otra vía con JDK 17, Android SDK Platform 
 2. Relieve del MDT del IGN en la vista 3D y en el horizonte del cálculo solar.
 3. Distinguir cobertura desconocida, capa no disponible y ausencia de intersección. Registrar versión y fecha de cada fuente.
 4. Sol por planta, no solo a media altura.
-6. Consultas automáticas de más comunidades (ICGC, IDEAndalucía, GRAFCAN, IDENA…) tras verificar sus servicios. Comprobar Overpass desde un teléfono real.
+6. Consultas automáticas de más comunidades (ICGC, IDEAndalucía, GRAFCAN, IDENA…) tras verificar sus servicios. Comprobar las teselas y Overpass desde un teléfono real.
 5. Catastros forales (Navarra, Bizkaia, Gipuzkoa, Álava) y potencial de radón si el CSN publica un servicio.

@@ -6,6 +6,7 @@ const root=path.join(__dirname,'../../app/src/main/assets'),fx=f=>fs.readFileSyn
 const shots=process.argv[2];
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPhfDwAE/gJ/1n2nLwAAAABJRU5ErkJggg==','base64');
 const mime={html:'text/html',css:'text/css',js:'application/javascript'};
+const {encode}=require('../lib/mvt-encode.cjs'),osmFx=JSON.parse(fx('osm.json'));
 const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoor:1},coordenadas:{coord:[{pc:{pc1:rc.slice(0,7),pc2:rc.slice(7,14)},geo:{xcen:lon,ycen:lat},ldt:'CL FICTICIA 1'}]}}});
 (async()=>{
   const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:412,height:915},locale:'es-ES',reducedMotion:'reduce'});
@@ -18,8 +19,10 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     if(u.host!=='vericasa.invalid')return route.fulfill({status:200,contentType:'image/png',body:png});
     const json=b=>route.fulfill({contentType:'application/json',body:b}),text=b=>route.fulfill({contentType:'text/plain',body:b});
     const slow=mode.slowLat&&u.searchParams.get('lat')&&Math.abs(Number(u.searchParams.get('lat'))-mode.slowLat)<1e-6;
+    if(mode.down&&p==='/osm')return route.fulfill({status:503,contentType:'application/json',body:'{"error":"overpass-api.de: HTTP 429"}'});
+    if((mode.down||mode.tilesDown)&&p==='/tiles')return route.fulfill({status:503,contentType:'application/json',body:'{"error":"tiles.openfreemap.org: HTTP 503"}'});
     if(mode.down&&/^\/(catastro|info|siu|osm|wiki|ine)/.test(p))return route.fulfill({status:503,body:'{}'});
-    if((mode.delay||slow)&&/^\/(catastro|info|siu|osm|wiki)/.test(p))await new Promise(r=>setTimeout(r,slow?1500:mode.delay));
+    if((mode.delay||slow)&&/^\/(catastro|info|siu|osm|tiles|wiki)/.test(p))await new Promise(r=>setTimeout(r,slow?1500:mode.delay));
     if(p==='/search'){mode.lastQ=u.searchParams.get('q');if(mode.portales)return json(JSON.stringify([{address:'CALLE FICTICIA 3, Pueblo de Prueba',tip_via:'CALLE',portalNumber:3,type:'portal',muni:'Pueblo de Prueba',province:'Valencia',provinceCode:'46',muniCode:'46999',lat:40.0006,lng:-2.9994,refCatastral:'0000002BB0000B'}]))}
     if(p==='/cee'){mode.ceeAsked=u.searchParams.get('rc')+'|'+u.searchParams.get('prov');return json(fx('cee-gva.json'))}
     if(p==='/search')return json(JSON.stringify(mode.valencia?[VAL]:[{address:'CALLE FICTICIA 1',muni:'Pueblo de Prueba',province:'Madrid',provinceCode:'28',muniCode:'28900',lat:40.0002,lng:-2.9998,refCatastral:'0000001AA0000A0002YY'},{address:'Sin coordenadas'}]));
@@ -39,7 +42,8 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
       return text(l==='sismo'?fx('sismo.txt'):l==='t100'||l==='t500'?fx('inund-t100.txt'):'no features were found\n');
     }
     if(p==='/siu'){const l=u.searchParams.get('layer');return json(l==='sector'?'{"results":[]}':l==='cv_patricova'?fx('patricova.json'):fx('siu-'+l+'.json'))}
-    if(p==='/osm')return json(fx('osm.json'));
+    if(p==='/osm'){(mode.osmAsked=mode.osmAsked||[]).push(u.searchParams.get('set')||'cerca');return json(fx('osm.json'))}
+    if(p==='/tiles'){mode.tiles=(mode.tiles||0)+1;return route.fulfill({contentType:'application/x-protobuf',body:encode(osmFx.elements,{z:14,x:+u.searchParams.get('x'),y:+u.searchParams.get('y')})})}
     if(p==='/wiki')return json(fx(u.searchParams.get('site')==='wp'?'wiki-wp.json':'wiki-commons.json'));
     if(p==='/ine'&&u.searchParams.get('set')==='censo')return json(mode.portales?fx('censo.json').toString().replace(/"00001"/g,'"46999"'):fx('censo.json'));
     if(p==='/vut'){(mode.vutAsked=mode.vutAsked||[]).push(u.search);return json(fx(u.searchParams.get('rc')?'vut.json':'vut-municipio.json'))}
@@ -119,6 +123,8 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   await tabTo('resumen');t=await panel();assert.match(t,/Ocio nocturno cerca/);
   await tabTo('entorno');t=await panel();
   assert.match(t,/Farmacia Sintética · 89 m/);assert.match(t,/Hospital Sintético · 220\d m/);assert.match(t,/Colaborativo/);
+  assert.ok(mode.tiles>=4,'los servicios salen de las teselas vectoriales');
+  assert.deepEqual(mode.osmAsked,['lejos'],'Overpass solo para lo lejano: el hospital a 2,2 km llega por ahí');
   await tabTo('urbanismo');t=await panel();assert.match(t,/Consulta en el ayuntamiento/);assert.match(t,/SUELO URBANO/);
   // 5. Economía: cálculo con superficie catastral y región detectada.
   await tabTo('economia');
@@ -161,10 +167,17 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   // 9. Servicios caídos: no se inventa nada; cada dato remite a su visor oficial y el mapa sigue funcionando.
   reset();mode.down=true;await goTo(40.02,-2.98);
   await page.waitForTimeout(3000);await settled();
+  await tabTo('entorno');t=await panel();
+  assert.match(t,/OpenStreetMap no ha respondido \(motivo: teselas: tiles\.openfreemap\.org: HTTP 503 · Overpass: overpass-api\.de: HTTP 429\)/,'se dice por qué ha fallado');
+  assert.match(t,/Reintentar OpenStreetMap/);
   await tabTo('riesgos');t=await panel();
   assert.match(t,/Consúltalo en el visor oficial/);assert.doesNotMatch(t,/Sin intersección con|Dentro de la zona|Intensidad VII|Isófona/);
   assert.ok(await page.locator('#panel a[href^="https://sig.mapama.gob.es/geoportal/"]').count()>0,'remite al visor del MITECO');
   await page.click('#vwmap');await page.click('#plus');assert.match(await page.textContent('#status'),/m de ancho|Cargando/);await page.click('#vw3d');
+  // 9b. Sin teselas: se recurre a Overpass (servicios y pulso por separado) y los servicios salen igual.
+  reset();mode.tilesDown=true;await goTo(40.0002,-2.9998);await settled();
+  await tabTo('entorno');await until(/Farmacia Sintética · 89 m/);
+  assert.deepEqual(mode.osmAsked,['cerca','pulso'],'Overpass como respaldo');
   // 10. Respuesta tardía descartada al cambiar de punto.
   reset();mode.slowLat=40.03;await tabTo('inmueble');await goTo(40.03,-2.97);
   await page.waitForTimeout(150);await goTo(40.04,-2.96);await page.waitForTimeout(2200);

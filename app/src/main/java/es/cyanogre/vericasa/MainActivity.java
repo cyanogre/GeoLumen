@@ -65,17 +65,23 @@ public final class MainActivity extends Activity {
         view.destroy();
         super.onDestroy();
     }
-    private static WebResourceResponse failed() {
+    private static WebResourceResponse failed() { return failed(null); }
+    /** Motivo del último fallo de descarga en este hilo (servidor y código o excepción), para que la página pueda
+        decir qué ha pasado en lugar de quedarse en «consultando». No contiene datos de la persona. */
+    private static final ThreadLocal<String> ERR = new ThreadLocal<>();
+    private static WebResourceResponse failed(String why) {
+        String body = why == null ? "{}" : "{\"error\":\"" + why.replaceAll("[^\\w .:;,()/-]", "") + "\"}";
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
-            new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
+            new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.9 (+https://github.com/cyanogre/GeoLumen)";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.10 (+https://github.com/cyanogre/GeoLumen)";
     /** Overpass y Wikimedia exigen un agente propio y descriptivo: rechazan (406) los que imitan a un navegador. */
-    private static final String BOT_UA = "VeriCasa/0.9 (app Android; +https://github.com/cyanogre/GeoLumen)";
+    private static final String BOT_UA = "VeriCasa/0.10 (app Android; +https://github.com/cyanogre/GeoLumen)";
     private static String agent(String url) {
         String h = Uri.parse(url).getHost();
         if (h == null) return UA;
-        return h.contains("overpass") || h.equals("maps.mail.ru") || h.endsWith("wikipedia.org") || h.endsWith("wikimedia.org") ? BOT_UA : UA;
+        return h.contains("overpass") || h.equals("maps.mail.ru") || h.endsWith("wikipedia.org") || h.endsWith("wikimedia.org")
+            || h.equals("tiles.openfreemap.org") ? BOT_UA : UA;
     }
     private static final String CATASTRO = "https://ovc.catastro.meh.es/";
     /** Descarga una URL oficial ya construida aquí. Nunca recibe una URL del contenido web. */
@@ -84,6 +90,8 @@ public final class MainActivity extends Activity {
     }
     /** expect: si no es nulo, el cuerpo debe empezar por ese carácter (p. ej. JSON); una página de error con 200 no vale. */
     private static WebResourceResponse fetch(String path, String mime, int limit, int attempts, int readMs, String expect) {
+        String host = Uri.parse(path).getHost();
+        ERR.set(host + ": sin respuesta");
         for (int i = 0; i < attempts; i++) {
             HttpURLConnection c = null;
             try {
@@ -93,16 +101,17 @@ public final class MainActivity extends Activity {
                 c.setInstanceFollowRedirects(false);
                 c.setRequestProperty("Accept", mime);
                 c.setRequestProperty("User-Agent", agent(path));
-                if (c.getResponseCode() != 200) continue;
+                int code = c.getResponseCode();
+                if (code != 200) { ERR.set(host + ": HTTP " + code); continue; }
                 try (InputStream input = c.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
                     byte[] chunk = new byte[8192];
                     int n;
                     while ((n = input.read(chunk)) != -1) {
-                        if (data.size() + n > limit) return failed();
+                        if (data.size() + n > limit) return failed(host + ": respuesta demasiado grande");
                         data.write(chunk, 0, n);
                     }
-                    if (data.size() == 0) continue;
-                    if (expect != null && !new String(data.toByteArray(), 0, Math.min(64, data.size()), StandardCharsets.UTF_8).trim().startsWith(expect)) continue;
+                    if (data.size() == 0) { ERR.set(host + ": respuesta vacía"); continue; }
+                    if (expect != null && !new String(data.toByteArray(), 0, Math.min(64, data.size()), StandardCharsets.UTF_8).trim().startsWith(expect)) { ERR.set(host + ": respuesta no válida"); continue; }
                     WebResourceResponse r = new WebResourceResponse(mime, "text/xml".equals(mime) ? "ISO-8859-1" : "UTF-8", new ByteArrayInputStream(data.toByteArray()));
                     java.util.Map<String, String> h = new java.util.HashMap<>();
                     h.put("Cache-Control", "no-store");
@@ -111,9 +120,10 @@ public final class MainActivity extends Activity {
                 }
             } catch (IOException e) {
                 // El Catastro corta a veces la conexión sin respuesta: se reintenta una vez.
+                ERR.set(host + ": " + e.getClass().getSimpleName());
             } finally { if (c != null) c.disconnect(); }
         }
-        return failed();
+        return failed(ERR.get());
     }
     private static double number(Uri u, String key, double min, double max) {
         String v = u.getQueryParameter(key);
@@ -242,6 +252,41 @@ public final class MainActivity extends Activity {
     private static final String[] OVERPASS = {"https://overpass-api.de/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"};
+    /** Teselas vectoriales de OpenStreetMap (OpenFreeMap, CDN público sin clave ni límite por IP). La plantilla se lee
+        de su TileJSON y solo se acepta si apunta a una ruta de teselas de ese mismo servidor; z fijo en 14. */
+    private static volatile String tileTemplate;
+    private static volatile long tileTemplateAt;
+    private static final java.util.regex.Pattern TILE_TPL =
+        java.util.regex.Pattern.compile("\"(https://tiles\\.openfreemap\\.org/planet/[0-9a-z_]{6,40}/\\{z\\}/\\{x\\}/\\{y\\}\\.pbf)\"");
+    private static WebResourceResponse tiles(Uri u) {
+        int x, y;
+        try {
+            if (!"14".equals(u.getQueryParameter("z"))) return failed();
+            x = Integer.parseInt(String.valueOf(u.getQueryParameter("x")));
+            y = Integer.parseInt(String.valueOf(u.getQueryParameter("y")));
+        } catch (NumberFormatException e) { return failed(); }
+        // España, península, Baleares, Canarias, Ceuta y Melilla a z14.
+        if (x < 7300 || x > 8430 || y < 5900 || y > 7000) return failed();
+        String tpl = tileTemplate;
+        if (tpl == null || System.currentTimeMillis() - tileTemplateAt > 6 * 3600000L) {
+            WebResourceResponse j = fetch("https://tiles.openfreemap.org/planet", "application/json", 200000, 2, 10000, "{");
+            if (j.getStatusCode() != 200) return j;
+            try (InputStream in = j.getData(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                java.util.regex.Matcher m = TILE_TPL.matcher(out.toString("UTF-8").replace("\\/", "/"));
+                if (!m.find()) return failed("tiles.openfreemap.org: índice de teselas no reconocido");
+                tpl = m.group(1);
+                tileTemplate = tpl;
+                tileTemplateAt = System.currentTimeMillis();
+            } catch (IOException e) { return failed("tiles.openfreemap.org: lectura cortada"); }
+        }
+        WebResourceResponse r = fetch(tpl.replace("{z}", "14").replace("{x}", String.valueOf(x)).replace("{y}", String.valueOf(y)),
+            "application/x-protobuf", 6000000, 2, 15000, null);
+        if (r.getStatusCode() == 200) r.setMimeType("application/x-protobuf");
+        return r;
+    }
     /** Servicios cercanos en OpenStreetMap: consulta Overpass fija; solo cambian las coordenadas validadas. */
     /** Geosearch de Wikipedia (artículos a 1 km) o Wikimedia Commons (fotos a 500 m): rutas fijas, sin clave. */
     private static WebResourceResponse wiki(Uri u) {
@@ -324,7 +369,8 @@ public final class MainActivity extends Activity {
                 + "&huso=" + (canarias ? "32628" : "25830") + "&x=" + Math.round(xy[0]) + "&y=" + Math.round(xy[1])
                 + "&suelo=S&tipo_mapa=vivienda&anyoZV=" + y;
             WebResourceResponse r = fetch(url, "application/json", 24000000, 2, 30000, "{");
-            if (r.getStatusCode() != 200) continue;
+            // Si la Sede falla no se pide otro año (solo alargaría la espera): se informa del motivo.
+            if (r.getStatusCode() != 200) return r;
             try (InputStream in = r.getData(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] b = new byte[16384];
                 int n;
@@ -335,9 +381,9 @@ public final class MainActivity extends Activity {
                 h.put("Cache-Control", "no-store");
                 ok.setResponseHeaders(h);
                 return ok;
-            } catch (IOException e) { /* siguiente año */ }
+            } catch (IOException e) { return failed("www1.sedecatastro.gob.es: lectura cortada"); }
         }
-        return failed();
+        return failed("Mapa de valores sin publicar para este municipio");
     }
     /** Ponencia de valores vigente (la que fija el valor catastral): zona de valor, polígono y año del documento.
         WMS fijo del Catastro, GetFeatureInfo sobre un recuadro de 100 m alrededor del punto. */
@@ -387,7 +433,16 @@ public final class MainActivity extends Activity {
         // Dos consultas fijas y ligeras: «cerca» (servicios básicos y su distancia, lo primero que se necesita) y
         // «pulso» (comercio, hostelería, alojamiento y cultura en radios cortos, para el pulso social). Separadas,
         // una zona muy comercial no retrasa ni hace fallar la lista de colegios, centros de salud o pipicanes.
-        String q = "pulso".equals(u.getQueryParameter("set"))
+        String set = u.getQueryParameter("set");
+        // «lejos»: lo que las teselas vectoriales no alcanzan (cubren ~1,6 km): hospitales a 6 km, estaciones a 3 km
+        // y playas a 2,5 km. Es una consulta pequeña que complementa a las teselas.
+        String q = "lejos".equals(set)
+            ? "[out:json][timeout:15];("
+            + "nwr(around:6000," + c + ")[amenity=hospital];"
+            + "nwr(around:3000," + c + ")[railway~\"^(station|halt|tram_stop)$\"];"
+            + "nwr(around:2500," + c + ")[natural=beach];"
+            + ");out tags center qt;"
+            : "pulso".equals(set)
             ? "[out:json][timeout:20];("
             + "nwr(around:400," + c + ")[shop];"
             + "nwr(around:400," + c + ")[amenity~\"^(restaurant|cafe|fast_food|ice_cream|bar|pub|nightclub|biergarten)$\"];"
@@ -412,6 +467,7 @@ public final class MainActivity extends Activity {
         final long deadline = System.currentTimeMillis() + 25000;
         String[][] rounds = {{OVERPASS[0], OVERPASS[1]}, {OVERPASS[2], OVERPASS[3]}};
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        final java.util.List<String> why = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
         try {
             for (String[] round : rounds) {
                 long left = deadline - System.currentTimeMillis();
@@ -421,21 +477,28 @@ public final class MainActivity extends Activity {
                 for (final String host : round) done.submit(new java.util.concurrent.Callable<WebResourceResponse>() {
                     @Override public WebResourceResponse call() {
                         WebResourceResponse r = fetch(host + data, "application/json", 6000000, 1, readMs, "{");
-                        return r.getStatusCode() == 200 && overpassOk(r) ? r : null;
+                        if (r.getStatusCode() == 200 && overpassOk(r)) return r;
+                        why.add(r.getStatusCode() == 200 ? Uri.parse(host).getHost() + ": respuesta incompleta" : String.valueOf(ERR.get()));
+                        return null;
                     }
                 });
                 for (int i = 0; i < round.length; i++) {
                     long wait = deadline - System.currentTimeMillis();
-                    if (wait <= 0) return failed();
+                    if (wait <= 0) return failed("Overpass: tiempo agotado; " + join(why));
                     java.util.concurrent.Future<WebResourceResponse> f = done.poll(wait, java.util.concurrent.TimeUnit.MILLISECONDS);
-                    if (f == null) return failed();
+                    if (f == null) return failed("Overpass: tiempo agotado; " + join(why));
                     try { WebResourceResponse r = f.get(); if (r != null) return r; } catch (java.util.concurrent.ExecutionException e) { /* siguiente */ }
                 }
             }
         } catch (InterruptedException e) {
-            return failed();
+            return failed("Overpass: interrumpido");
         } finally { pool.shutdownNow(); }
-        return failed();
+        return failed(join(why));
+    }
+    private static String join(java.util.List<String> l) {
+        StringBuilder b = new StringBuilder();
+        synchronized (l) { for (String x : l) { if (b.length() > 0) b.append("; "); b.append(x); } }
+        return b.length() > 300 ? b.substring(0, 300) : b.toString();
     }
     /** Enlaces externos permitidos: se abren en el navegador del sistema, nunca dentro de la app. */
     private static final String[] OFFICIAL = {".gob.es", ".gva.es", ".juntadeandalucia.es", ".jcyl.es", ".comunidad.madrid",
@@ -582,11 +645,12 @@ public final class MainActivity extends Activity {
                     case "/info": return info(u);
                     case "/siu": return siu(u);
                     case "/osm": return osm(u);
+                    case "/tiles": return tiles(u);
                     case "/index.html": mime="text/html"; break;
                     case "/ui.css": mime="text/css"; break;
                     case "/geo.js": case "/app.js": case "/catastro.js": case "/solar.js": case "/view3d.js":
                     case "/sources.js": case "/facts.js": case "/economia.js": case "/pdf.js": case "/informe.js":
-                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js": case "/social.js": case "/epocas.js":
+                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js": case "/social.js": case "/epocas.js": case "/mvt.js":
                         mime="application/javascript"; break;
                     default: return failed();
                 }
