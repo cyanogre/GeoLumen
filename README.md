@@ -2,6 +2,15 @@
 
 Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.6.0 pone arriba lo que mira quien compra (certificado energético, superficie, año, valor catastral y de referencia, y cada riesgo por separado), elige el piso correcto dentro de la manzana, describe quién vive en el barrio con la estadística oficial del INE y estrena una estética propia. El proyecto vive en GeoLumen.
 
+## Novedades de 0.8.0
+
+- **Mapa de valores del Catastro.** Muestra el valor medio de la vivienda tipo de la zona (€/m²), su descripción (tipología, superficie, antigüedad, calidad y estado) y el valor del suelo, con su repercusión y su peso en el valor total. Sale del informe anual del mercado inmobiliario, el mismo GeoJSON que usa el visor de la Sede (`SECDameGeoJSON.aspx`, con los códigos de delegación y municipio del Catastro y un punto en UTM). Se pide el año en curso y, si aún no está publicado, el anterior. La zona que contiene el punto se elige en la página, y el último municipio queda en caché. También se calcula una orientación de valor (superficie × módulo) y, si introduces un precio, cuánto se aparta del módulo de la zona. Nada de esto es una tasación, y la app lo dice. Los territorios forales no están cubiertos.
+- **Ponencia de valores.** Se consultan la zona, el polígono y el año del documento vigente (WMS `PonenciasWMS`, GetFeatureInfo). Una ponencia antigua explica un valor catastral bajo.
+- **Vistas (estimación).** Desde la planta del inmueble, o la última si no se conoce, y a la altura de los ojos, se calcula qué fachadas tienen el horizonte libre de edificios más altos en unos 120 m. Se usan los volúmenes del Catastro, y si en una dirección libre hay parques, jardines o playas de OSM, se indican como posible vista.
+- **A pie de casa.** «Lo importante» muestra la distancia y los minutos andando al colegio, la escuela infantil, el centro de salud, el hospital, la farmacia, el súper, el bus, el metro o tren, el parque, el **pipicán** y la playa.
+- **OpenStreetMap más robusto.** Se hacen dos consultas ligeras seguidas: primero los servicios cercanos y después el comercio y la hostelería del pulso social. Si una calle muy comercial tarda, la lista de servicios ya está.
+- **El planeamiento solo se recomienda cuando importa:** una casa o un edificio entero, una obra nueva, un solar o un suelo que no es urbano. Para un piso existente en suelo urbano queda como dato en la memoria.
+
 ## Novedades de 0.7.0
 
 - **INE funcionando en Android.** El servidor del INE usa un certificado de la FNMT (AC Componentes Informáticos) cuya raíz no está en Android y no envía el intermedio. `res/xml/network_security_config.xml` añade la raíz AC RAIZ FNMT-RCM y ese intermedio como anclas **solo para `ine.es`**, con sus huellas SHA-256 documentadas. El resto de dominios usa las anclas del sistema.

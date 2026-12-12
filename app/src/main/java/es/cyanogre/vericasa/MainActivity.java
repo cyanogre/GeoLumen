@@ -69,9 +69,9 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.7 (+https://github.com/cyanogre/GeoLumen)";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.8 (+https://github.com/cyanogre/GeoLumen)";
     /** Overpass y Wikimedia exigen un agente propio y descriptivo: rechazan (406) los que imitan a un navegador. */
-    private static final String BOT_UA = "VeriCasa/0.7 (app Android; +https://github.com/cyanogre/GeoLumen)";
+    private static final String BOT_UA = "VeriCasa/0.8 (app Android; +https://github.com/cyanogre/GeoLumen)";
     private static String agent(String url) {
         String h = Uri.parse(url).getHost();
         if (h == null) return UA;
@@ -292,6 +292,65 @@ public final class MainActivity extends Activity {
         CEE_GVA.put("12", "129e7ec0-1085-4239-a1d5-a9718e3d07f2");
         CEE_GVA.put("46", "4e454fb5-1ba1-4ccd-8191-cc9b3700e47b");
     }
+    /** ETRS89 geográficas a UTM (Transverse Mercator, fórmulas de Snyder): bastan para situar un punto en una zona
+        de valor de varias hectáreas. Huso 30 en la Península y Baleares (el Catastro acepta el 30 extendido) y 28 en Canarias. */
+    static double[] utm(double lon, double lat, int zone) {
+        double a = 6378137.0, f = 1 / 298.257222101, e2 = f * (2 - f), k0 = 0.9996, ep2 = e2 / (1 - e2);
+        double phi = Math.toRadians(lat), lam = Math.toRadians(lon), lam0 = Math.toRadians(zone * 6 - 183);
+        double sin = Math.sin(phi), cos = Math.cos(phi), tan = Math.tan(phi);
+        double n = a / Math.sqrt(1 - e2 * sin * sin), t = tan * tan, c = ep2 * cos * cos, aa = cos * (lam - lam0);
+        double e4 = e2 * e2, e6 = e4 * e2;
+        double m = a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * phi)
+            + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * phi) - (35 * e6 / 3072) * Math.sin(6 * phi));
+        double x = k0 * n * (aa + (1 - t + c) * Math.pow(aa, 3) / 6 + (5 - 18 * t + t * t + 72 * c - 58 * ep2) * Math.pow(aa, 5) / 120) + 500000;
+        double y = k0 * (m + n * tan * (aa * aa / 2 + (5 - t + 9 * c + 4 * c * c) * Math.pow(aa, 4) / 24
+            + (61 - 58 * t + t * t + 600 * c - 330 * ep2) * Math.pow(aa, 6) / 720));
+        return new double[]{x, y};
+    }
+    /** Mapa de valores del Catastro (informe anual del mercado inmobiliario): zonas homogéneas del municipio con el
+        producto inmobiliario tipo y su módulo de valor medio. Es el GeoJSON público que usa el visor de la Sede; se pide
+        con los códigos de delegación y municipio del Catastro y un punto del municipio. Se prueba el año en curso y,
+        si aún no hay mapa publicado, el anterior. La zona que contiene el punto se elige en la página. */
+    private static WebResourceResponse valores(Uri u) {
+        String del = u.getQueryParameter("del"), mun = u.getQueryParameter("mun");
+        if (del == null || mun == null || !del.matches("\\d{2}") || !mun.matches("\\d{3}")) return failed();
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (!spain(lat, lon)) return failed();
+        boolean canarias = lon < -13;
+        double[] xy = utm(lon, lat, canarias ? 28 : 30);
+        int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        for (int y = year; y >= year - 1; y--) {
+            String url = "https://www1.sedecatastro.gob.es/Cartografia/SECDameGeoJSON.aspx?del=" + del + "&mun=" + mun
+                + "&huso=" + (canarias ? "32628" : "25830") + "&x=" + Math.round(xy[0]) + "&y=" + Math.round(xy[1])
+                + "&suelo=S&tipo_mapa=vivienda&anyoZV=" + y;
+            WebResourceResponse r = fetch(url, "application/json", 24000000, 2, 30000, "{");
+            if (r.getStatusCode() != 200) continue;
+            try (InputStream in = r.getData(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] b = new byte[16384];
+                int n;
+                while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                if (out.size() < 200 && out.toString("UTF-8").contains("\"features\":[]")) continue;
+                WebResourceResponse ok = new WebResourceResponse("application/json", "UTF-8", new ByteArrayInputStream(out.toByteArray()));
+                java.util.Map<String, String> h = new java.util.HashMap<>();
+                h.put("Cache-Control", "no-store");
+                ok.setResponseHeaders(h);
+                return ok;
+            } catch (IOException e) { /* siguiente año */ }
+        }
+        return failed();
+    }
+    /** Ponencia de valores vigente (la que fija el valor catastral): zona de valor, polígono y año del documento.
+        WMS fijo del Catastro, GetFeatureInfo sobre un recuadro de 100 m alrededor del punto. */
+    private static WebResourceResponse ponencia(Uri u) {
+        double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
+        if (!spain(lat, lon)) return failed();
+        boolean canarias = lon < -13;
+        double[] xy = utm(lon, lat, canarias ? 28 : 30);
+        long x = Math.round(xy[0]), y = Math.round(xy[1]);
+        return fetch(CATASTRO + "Cartografia/WMS/PonenciasWMS.aspx?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=Todas&QUERY_LAYERS=Todas&SRS=EPSG:"
+            + (canarias ? "32628" : "25830") + "&BBOX=" + (x - 50) + "," + (y - 50) + "," + (x + 50) + "," + (y + 50)
+            + "&WIDTH=101&HEIGHT=101&X=50&Y=50&INFO_FORMAT=text/html&STYLES=&FORMAT=image/png", "text/xml", 200000, 2, 20000, null);
+    }
     /** Registro abierto de viviendas de uso turístico de la Generalitat Valenciana. Dos consultas fijas: cuántas hay
         en una parcela catastral (prefijo de 14 caracteres) o en un municipio (códigos INE). Solo referencia, fecha y plazas. */
     private static WebResourceResponse vut(Uri u) {
@@ -325,21 +384,26 @@ public final class MainActivity extends Activity {
         double lat = number(u, "lat", 27, 44.5), lon = number(u, "lon", -19, 5);
         if (!spain(lat, lon)) return failed();
         String c = fixed(lat) + "," + fixed(lon);
-        String q = "[out:json][timeout:25];("
-            + "nwr(around:8000," + c + ")[amenity=hospital];"
-            + "nwr(around:1500," + c + ")[amenity~\"^(clinic|doctors|pharmacy|school|kindergarten|college|university|marketplace|library|police|fire_station|post_office|bank)$\"];"
-            + "nwr(around:1500," + c + ")[healthcare~\"^(centre|hospital)$\"];"
-            + "nwr(around:1200," + c + ")[shop~\"^(supermarket|convenience|bakery|greengrocer|butcher|mall)$\"];"
-            + "node(around:800," + c + ")[highway=bus_stop];"
-            + "nwr(around:3000," + c + ")[railway~\"^(station|halt|tram_stop)$\"];"
-            + "nwr(around:1200," + c + ")[leisure~\"^(park|garden|playground|sports_centre)$\"];"
-            // Pulso social: comercio, hostelería, ocio nocturno, alojamiento turístico y cultura, en radios cortos.
+        // Dos consultas fijas y ligeras: «cerca» (servicios básicos y su distancia, lo primero que se necesita) y
+        // «pulso» (comercio, hostelería, alojamiento y cultura en radios cortos, para el pulso social). Separadas,
+        // una zona muy comercial no retrasa ni hace fallar la lista de colegios, centros de salud o pipicanes.
+        String q = "pulso".equals(u.getQueryParameter("set"))
+            ? "[out:json][timeout:20];("
             + "nwr(around:400," + c + ")[shop];"
             + "nwr(around:400," + c + ")[amenity~\"^(restaurant|cafe|fast_food|ice_cream|bar|pub|nightclub|biergarten)$\"];"
             + "nwr(around:500," + c + ")[tourism~\"^(hotel|hostel|guest_house|apartment|motel)$\"];"
             + "nwr(around:1000," + c + ")[amenity~\"^(theatre|cinema|arts_centre|community_centre)$\"];"
             + "nwr(around:1000," + c + ")[tourism~\"^(museum|gallery|attraction)$\"];"
+            : "[out:json][timeout:20];("
+            + "nwr(around:6000," + c + ")[amenity=hospital];"
+            + "nwr(around:1500," + c + ")[amenity~\"^(clinic|doctors|pharmacy|school|kindergarten|college|university|marketplace|library|police|fire_station|post_office|bank)$\"];"
+            + "nwr(around:1500," + c + ")[healthcare~\"^(centre|hospital)$\"];"
+            + "nwr(around:1200," + c + ")[shop~\"^(supermarket|convenience|bakery|greengrocer|butcher|mall)$\"];"
+            + "node(around:800," + c + ")[highway=bus_stop];"
+            + "nwr(around:3000," + c + ")[railway~\"^(station|halt|tram_stop)$\"];"
+            + "nwr(around:1200," + c + ")[leisure~\"^(park|garden|playground|sports_centre|dog_park)$\"];"
             + "nwr(around:600," + c + ")[leisure=pitch];"
+            + "nwr(around:2500," + c + ")[natural=beach];"
             + ");out tags center qt;";
         // Overpass es comunitario y a veces se satura. Se lanzan a la vez el servidor principal y una réplica y vale
         // la primera respuesta JSON correcta; si ambos fallan, se prueban las otras dos réplicas. Todo en 25 s como
@@ -509,6 +573,8 @@ public final class MainActivity extends Activity {
                     case "/ine": return ine(u);
                     case "/cee": return cee(u);
                     case "/vut": return vut(u);
+                    case "/valores": return valores(u);
+                    case "/catastro/ponencia": return ponencia(u);
                     case "/catastro/rc": return reference(u);
                     case "/catastro/parcel": return parcel(u);
                     case "/catastro/buildings": return buildings(u);

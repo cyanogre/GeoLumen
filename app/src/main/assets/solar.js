@@ -80,6 +80,39 @@ const Solar=(()=>{
     }
     return sectors.filter(s=>groups[s]).map(s=>({orientation:s,length:groups[s].length,hours:groups[s].sum.map(v=>v/groups[s].length)}));
   }
-  return {position,facades,summary,height,sector,FLOOR};
+  /* Vistas: desde cada fachada libre de la finca, a la altura de los ojos (eyeZ, m), se lanzan rayos en un abanico
+     de ±60° y se mide a qué distancia aparece la primera edificación más alta que los ojos. Solo ve los edificios que
+     publica el Catastro dentro del radio cargado: sin relieve, árboles ni edificios en construcción. */
+  function views(parts,eyeZ,range=120){
+    const edges=[];
+    parts.forEach(p=>{if(p.h>0)for(const poly of p.polygons)for(const r of poly)for(let i=0;i+1<r.length;i++)edges.push([r[i],r[i+1],p.h])});
+    const solids=parts.filter(p=>p.h>0),out=[];
+    for(const p of parts){
+      if(!p.target||!(p.h>0)||eyeZ>p.h+1)continue;
+      for(const poly of p.polygons)for(const r of poly)for(let i=0;i+1<r.length;i++){
+        const a=r[i],b=r[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(len<3)continue;
+        const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        let nx=(b[1]-a[1])/len,ny=-(b[0]-a[0])/len;
+        if(inside([m[0]+nx*.4,m[1]+ny*.4],poly)){nx=-nx;ny=-ny}
+        const probe=[m[0]+nx*.4,m[1]+ny*.4];
+        if(solids.some(q=>q.polygons.some(pg=>inside(probe,pg))))continue; // medianera
+        const az=(Math.atan2(nx,ny)/rad+360)%360;
+        let best=0,sum=0,n=0;
+        for(let k=-60;k<=60;k+=10){
+          const t=(az+k)*rad,d=[Math.sin(t),Math.cos(t)];
+          let first=range;
+          for(const [ea,eb,eh] of edges)if(eh>eyeZ+0.5){const dist=hit(probe,d,ea,eb);if(dist<first)first=dist}
+          best=Math.max(best,first);sum+=first;n++;
+        }
+        out.push({azimuth:az,orientation:sector(az),length:len,open:sum/n,best});
+      }
+    }
+    // Por orientación, la fachada con más vista (media del abanico).
+    const by={};
+    for(const f of out){const g=by[f.orientation];if(!g||f.open>g.open)by[f.orientation]=f}
+    return sectors.filter(s=>by[s]).map(s=>by[s]);
+  }
+  return {position,facades,summary,views,height,sector,FLOOR};
 })();
 if(typeof module!=='undefined')module.exports=Solar;

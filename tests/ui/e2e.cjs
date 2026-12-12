@@ -29,6 +29,8 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
     }
     if(p==='/catastro/parcel')return route.fulfill({contentType:'text/xml',body:fx('parcela-hueco.xml')});
     if(p==='/catastro/buildings')return route.fulfill({contentType:'text/xml',body:fx('edificios.xml')});
+    if(p==='/valores'){mode.valoresAsked=u.search;return json(fx('valores.json'))}
+    if(p==='/catastro/ponencia')return route.fulfill({contentType:'text/xml; charset=ISO-8859-1',body:fx('ponencia.html')});
     if(p==='/catastro/dnp'){const rc=u.searchParams.get('rc');mode.unitAsked=rc;return json(fx(rc.length===20?'dnp-inmueble.json':rc.startsWith('0000002')?'dnp-portales.json':'dnp-lista.json'))}
     if(p==='/info'){
       const l=u.searchParams.get('layer'),r=Number(u.searchParams.get('r'));
@@ -74,12 +76,17 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   let t=await panel();
   assert.match(t,/Verificación de los datos/);assert.match(t,/Conclusiones/);
   assert.match(t,/Dentro de una zona inundable/);assert.match(t,/Peligrosidad sísmica VII/);assert.match(t,/peligrosidad sísmica VII/,'las siglas y romanos no se pasan a minúsculas');
-  assert.match(t,/Plan general de 1985/);assert.match(t,/no calado ni daño/,'la lámina no se presenta como calado');
+  assert.doesNotMatch(t,/Plan general de 1985/,'un piso en suelo urbano no recibe el aviso de planeamiento');assert.match(t,/no calado ni daño/,'la lámina no se presenta como calado');
+  assert.doesNotMatch(t,/planeamiento general vigente es de 1985/,'tampoco en avisos');assert.match(t,/Valor de mercado de la zona/);assert.match(t,/2\.000 €\/m²/);assert.match(t,/A pie de casa/);
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'resumen.png')});
   // 2. Inmueble: datos DNPRC, enlace oficial; la geometría sobre la ortofoto es opcional.
   await tabTo('inmueble');t=await panel();
   assert.match(t,/0000001AA0000A0002YY/);assert.match(t,/Residencial/);assert.match(t,/95 m²/);assert.match(t,/1975/);
   assert.match(t,/fuera de la parcela/,'el punto del patio no cuenta como parcela');
+  // Mapa de valores del Catastro: zona que contiene el punto (no la otra), peso del suelo, orientación y ponencia.
+  assert.match(t,/2\.000 €\/m² · vivienda colectiva tipo, de 100 m², 40 años, calidad media, normal/);assert.doesNotMatch(t,/9\.999/);
+  assert.match(t,/1\.200 €\/m² construido · 60 % del valor/);assert.match(t,/≈ 190\.000 € \(95 m² × 2\.000 €\/m²\)/);
+  assert.match(t,/Zona U31 · polígono 2A · ponencia de 2005/);assert.match(mode.valoresAsked,/del=28&mun=999&lat=/);
   assert.ok(await page.locator('#panel a[href^="https://www1.sedecatastro.gob.es/"]').count()>0);
   await page.click('#vwmap');
   assert.equal(await page.locator('#vector path').count(),0,'de entrada solo la ortofoto');

@@ -30,3 +30,15 @@ test('Un edificio alto al sur sombrea la fachada sur; las medianeras no cuentan'
 test('Altura estimada por plantas',()=>{
   assert.equal(S.height(4),12);assert.equal(S.height(null),3);assert.equal(S.height(0),0);
 });
+
+test('vistas: un edificio más alto al norte cierra esa fachada; las demás quedan despejadas', () => {
+  const S = require('../app/src/main/assets/solar.js');
+  const box = (x0, y0, x1, y1) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
+  const parts = [{ polygons: [box(-10, -10, 10, 10)], h: 15, target: true }, { polygons: [box(-30, 25, 30, 40)], h: 30 }, { polygons: [box(30, -10, 50, 10)], h: 6 }];
+  const v = S.views(parts, 3 * 3 + 1.6);
+  const o = k => v.find(x => x.orientation === k);
+  assert.ok(o('N').open < 40, 'al norte, edificio de 30 m a 15 m');
+  assert.ok(o('S').open >= 90, 'al sur, nada');
+  assert.ok(o('E').open >= 90, 'el edificio bajo del este no tapa la vista desde la 3.ª planta');
+  assert.equal(S.views(parts, 40).length, 0, 'más alto que el edificio: no hay fachada');
+});

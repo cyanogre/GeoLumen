@@ -391,6 +391,11 @@ dialog::backdrop{background:#121211b3}
 .kgrid .kblock{border-top:0}
 .kgrid .kblock+.kblock{border-left:1px solid var(--rule);padding-left:14px}
 .kblock>a{display:inline-block;margin-top:8px;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
+/* A pie de casa: dos columnas, etiqueta y distancia en mono */
+.walk{list-style:none;padding:0;margin:4px 0 0;display:grid;grid-template-columns:1fr;column-gap:18px}
+@media (min-width:560px){.walk{grid-template-columns:1fr 1fr}}
+.walk li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--rule);font-size:13px}
+.walk .wv{font:600 12px var(--mono);white-space:nowrap}
 /* Etiqueta energética en una sola tinta: la letra del inmueble, en negativo */
 .epc{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:8px 0 10px}
 .epc span{display:grid;place-items:center;height:34px;font:700 15px var(--mono);color:var(--faint);box-shadow:inset 0 0 0 1px var(--rule2)}

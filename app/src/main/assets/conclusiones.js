@@ -13,6 +13,15 @@ const Conclusiones=(()=>{
   const lower=t=>String(t).split(' ').map(w=>/[A-Z0-9]{2,}|^[IVX]+$/.test(w)?w:w.toLowerCase()).join(' ');
   const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][Math.round(n)]||String(n);
   const num=v=>v.toLocaleString('es-ES');
+  /* ¿Importa el planeamiento para esta compra? Casa o edificio entero, obra nueva, solar o suelo no urbano. */
+  function plan_(F,now){
+    const cv=find(F,'Clasificación urbanística (ICV)'),cls=find(F,'Clase de suelo'),clsText=cv?cv.value:cls?cls.value:'';
+    const nu=/no urbanizable|rural|rústico|SNU/i.test(clsText),uz=/urbanizable/i.test(clsText)&&!nu;
+    const finca=find(F,'Tipo de finca'),year=find(F,'Año de construcción'),yr=year&&d(year).year,uso=find(F,'Uso principal'),usoTxt=uso?String(uso.value):'';
+    const piso=!!find(F,'Inmuebles en la parcela')||!!(finca&&/divisi[oó]n horizontal/i.test(finca.value)&&!/sin divisi/i.test(finca.value));
+    const nueva=!!yr&&now.getFullYear()-yr<=3,solar=/suelo sin edif|solar/i.test(usoTxt);
+    return {nu,uz,nueva,solar,piso,matters:!piso||nueva||solar||nu||uz};
+  }
   function build(facts,warnings=[],ctx={}){
     const F=facts||[],items=[],memo={};
     const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
@@ -119,18 +128,22 @@ const Conclusiones=(()=>{
       if(tr||bus)add('conectividad',(tr&&d(tr).d<=1000)||(bus&&d(bus).d<=300)?'favorable':'neutro','Transporte público',[tr&&'estación o parada de tren, metro o tranvía a '+Math.round(d(tr).d)+' m',bus&&'parada de autobús a '+Math.round(d(bus).d)+' m'].filter(Boolean).join(' y ')+' (OpenStreetMap). Consulta frecuencias en el operador.');
       para('entorno','En el entorno inmediato, según OpenStreetMap, '+(list?'se encuentran a distancia peatonal: '+list+'.':'no constan servicios básicos a menos de 800 m.'));
     }
-    /* 4 · Urbanismo */
+    /* 4 · Urbanismo
+       El planeamiento solo se recomienda revisar cuando decide algo para quien compra: una casa o un edificio entero
+       (ampliar, reformar, segregar), una obra nueva o un solar, o un suelo que no es urbano. Para un piso en suelo
+       urbano consolidado queda como dato en la memoria, sin aviso. */
     const plan=find(F,'Planeamiento general vigente'),cls=find(F,'Clase de suelo'),cv=find(F,'Clasificación urbanística (ICV)');
+    const clsText=cv?cv.value:cls?cls.value:'';
+    const {nu,uz,nueva,solar,matters:planMatters}=plan_(F,now);
     if(plan){const py=d(plan).year;
       para('urbanismo','El municipio dispone como instrumento de planeamiento general de: '+plan.value+(plan.note?' ('+plan.note+')':'')+', según el Sistema de Información Urbana.');
-      if(py&&now.getFullYear()-py>=25)add('urbanismo','atencion','Plan general de '+py,'Un plan de más de 25 años suele acumular modificaciones puntuales. Consulta el texto refundido y las modificaciones en el registro autonómico y en el ayuntamiento.')}
-    const clsText=cv?cv.value:cls?cls.value:'';
+      if(planMatters&&py&&now.getFullYear()-py>=25)add('urbanismo','atencion','Plan general de '+py,'Un plan de más de 25 años suele acumular modificaciones puntuales. '+(nueva?'Para una obra nueva, comprueba que la licencia se ajusta a las modificaciones vigentes.':'Si piensas ampliar, reformar o cambiar el uso, consulta el texto refundido y las modificaciones en el ayuntamiento.'))}
     if(clsText){
-      const nu=/no urbanizable|rural|rústico|SNU/i.test(clsText),uz=/urbanizable/i.test(clsText)&&!nu;
-      add('urbanismo',nu?'atencion':uz?'atencion':'neutro',nu?'Suelo no urbanizable o rural':uz?'Suelo urbanizable':'Suelo urbano',
+      if(!nu&&!uz&&!planMatters)para('urbanismo','El suelo es urbano. Para un piso en un edificio existente, el planeamiento rara vez cambia la compra; importa si el edificio está protegido o fuera de ordenación, algo que figura en la nota simple o en el certificado urbanístico.');
+      else add('urbanismo',nu?'atencion':uz?'atencion':'neutro',nu?'Suelo no urbanizable o rural':uz?'Suelo urbanizable':'Suelo urbano',
         nu?'En suelo no urbanizable una vivienda puede ser legal, estar fuera de ordenación o en situación irregular. Pide al ayuntamiento la licencia de la construcción y un certificado urbanístico.':
         uz?'El suelo está pendiente de desarrollo: pueden existir cargas de urbanización. Pregunta en el ayuntamiento por el programa de actuación.':
-        'Clasificación urbana según '+(cv?'el planeamiento aprobado (ICV)':'el SIU')+'. Las condiciones concretas (alturas, usos, protección) están en la ficha de zona del plan.');
+        'Clasificación urbana según '+(cv?'el planeamiento aprobado (ICV)':'el SIU')+'. '+(solar||nueva?'En un solar o una obra nueva, la ficha de zona del plan fija altura, edificabilidad y usos.':'En una casa, la ficha de zona del plan dice si puedes ampliar o añadir plantas.'));
       para('urbanismo','El suelo se clasifica como '+clsText.toLowerCase()+(cv?', según la cartografía de planeamiento del Institut Cartogràfic Valencià':', según la armonización del Ministerio')+'. Esta información es orientativa; la vinculante es la del documento de planeamiento aprobado.');
     }
     /* 5 · Economía */
@@ -196,6 +209,6 @@ const Conclusiones=(()=>{
     row('terreno','Deslizamientos y suelo','sin dato','Sin servicio nacional abierto por punto',find(F,'Deslizamientos y expansividad del suelo'));
     return out;
   }
-  return {build,TONES,risks,RISK_ORDER};
+  return {build,TONES,risks,RISK_ORDER,planMatters:(F,now=new Date())=>plan_(F||[],now).matters};
 })();
 if(typeof module!=='undefined')module.exports=Conclusiones;

@@ -13,7 +13,7 @@ const Sources=(()=>{
     return {rc:rcOf(o.rc||o.idbi&&o.idbi.rc),uso:e.luso||'',superficie:num(e.sfc),coef:e.cpt||'',year:num(e.ant),
       street:[dir.tv,dir.nv].filter(Boolean).join(' '),number:dir.pnp||'',
       floor:li.pt||'',door:li.pu||'',stair:li.es||'',province:d.np||'',town:d.nm||'',postal:lo.dp||'',
-      provinceCode:d.loine&&d.loine.cp||'',address:o.ldt||''};
+      provinceCode:d.loine&&d.loine.cp||'',catMun:/^\d{1,3}$/.test(d.cmc||'')?String(d.cmc).padStart(3,'0'):'',address:o.ldt||''};
   }
   function parseDnp(json){
     const r=json&&json.consulta_dnprcResult;
@@ -98,6 +98,8 @@ const Sources=(()=>{
     ['servicios','biblioteca','Biblioteca',t=>t.amenity==='library'],
     ['ocio','parque','Parque o jardín',t=>t.leisure==='park'||t.leisure==='garden'],
     ['ocio','juegos','Parque infantil',t=>t.leisure==='playground'],
+    ['ocio','pipican','Pipicán o zona canina',t=>t.leisure==='dog_park'],
+    ['ocio','playa','Playa',t=>t.natural==='beach'],
     ['ocio','deporte','Instalación deportiva',t=>t.leisure==='sports_centre'||t.leisure==='pitch'&&t.access!=='private']];
   const groups={salud:'Sanidad',educacion:'Educación',compras:'Compras',transporte:'Transporte público',servicios:'Servicios',ocio:'Zonas verdes y ocio'};
   function distance(a,b){
@@ -196,6 +198,36 @@ const Sources=(()=>{
     const letters={};for(const x of building)letters[x.consumo]=(letters[x.consumo]||0)+1;
     return {registry:p.registry,unit:mine?{...mine,expired:!!mine.until&&mine.until<t}:null,building:{n:building.length,units,letters}};
   }
-  return {parseCee,ceeFor,unitHint,streetOf,matchUnits,parseDnp,sedeUrl,parseInfo,parseMapserver,noiseRings,RINGS,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
+  /* ───── Mapa de valores del Catastro (informe anual del mercado inmobiliario) ─────
+     GeoJSON del visor de la Sede: zonas homogéneas (ATH) con el producto tipo (Ptipo1) y su módulo de valor medio
+     (val_tipo_m2), el valor del suelo y el de la construcción. Contrato comprobado el 2026-12-12 (ejercicio 2025). */
+  const ring=(p,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [x1,y1]=r[i],[x2,y2]=r[j];
+    if((y1>p.lat)!==(y2>p.lat)&&p.lon<(x2-x1)*(p.lat-y1)/(y2-y1)+x1)c=!c}return c};
+  const inPoly=(p,poly)=>poly.length&&ring(p,poly[0])&&!poly.slice(1).some(h=>ring(p,h));
+  function valueZone(json,at){
+    if(!json||!Array.isArray(json.features))return null;
+    for(const f of json.features){
+      const g=f&&f.geometry,pr=f&&f.properties;if(!g||!pr)continue;
+      const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+      if(!polys.some(p=>inPoly(at,p)))continue;
+      const t=pr.Ptipo1||{},n=v=>typeof v==='number'&&v>0?v:null;
+      return {ok:true,zona:String(pr.zona_valor||pr.jerarquia||''),ejercicio:pr.ejercicio||null,viviendas:n(pr.num_inmuebles_uso_v),
+        tipologia:t.tipologia||'',categoria:t.categoria||'',antiguedad:n(t.antiguedad),conservacion:t.conservacion||'',superficie:n(t.superficie),
+        parcela:n(t.superficie_suelo),m2:n(t.val_tipo_m2),valor:n(t.val_tipo),suelo:n(t.val_suelo),construccion:n(t.val_construccion_pt),
+        catastral:n(t.val_catastral),geometry:g};
+    }
+    return {ok:true,none:true};
+  }
+  /* Ponencia de valores (GetFeatureInfo HTML del WMS de ponencias): zona, polígono y año del documento. */
+  function parsePonencia(html){
+    if(typeof html!=='string'||!/ponencia/i.test(html))return null;
+    const cells=(label)=>{const i=html.search(new RegExp(label,'i'));if(i<0)return null;
+      const rows=[...html.slice(i).matchAll(/<td[^>]*>([^<]*)<\/td>/gi)].map(m=>m[1].replace(/&nbsp;/g,' ').trim());return rows};
+    const z=cells('Zona de valor'),p=cells('Pol.{1,2}gono de ponencia'),y=html.match(/_PP_Doc1_(\d{4})\.pdf/i);
+    const zona=z&&z.length>=4?z[3]:'',poligono=p&&p.length>=4?p[3]:'';
+    if(!zona&&!poligono)return {ok:true,empty:true};
+    return {ok:true,zona,poligono,year:y?Number(y[1]):null};
+  }
+  return {valueZone,parsePonencia,parseCee,ceeFor,unitHint,streetOf,matchUnits,parseDnp,sedeUrl,parseInfo,parseMapserver,noiseRings,RINGS,parseIdentify,parseOsm,categories,groups,distance,walk,osmUrl};
 })();
 if(typeof module!=='undefined')module.exports=Sources;

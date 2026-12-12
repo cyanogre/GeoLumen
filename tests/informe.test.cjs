@@ -54,3 +54,15 @@ test('informe PDF: estructura, portada con finca, memoria y numeración',()=>{
   assert.ok(sin.includes('No representa la finca real'));
   assert.equal(Informe.scene(null).real,false);
 });
+test('conclusiones: el planeamiento solo se recomienda para casa, obra nueva, solar o suelo no urbano',()=>{
+  const now=new Date('2026-12-12');
+  const base=[F('urbanismo','Planeamiento general vigente','PGOU','modelo',{year:1985}),F('urbanismo','Clase de suelo','Suelo urbano','modelo')];
+  const piso=Cn.build([...base,F('inmueble','Tipo de finca','Parcela con varios inmuebles (division horizontal)','oficial'),F('inmueble','Año de construcción',1975,'oficial',{year:1975})],[],{now});
+  assert.ok(!piso.items.some(i=>i.section==='urbanismo'),'piso existente en suelo urbano: sin aviso');
+  const casa=Cn.build([...base,F('inmueble','Tipo de finca','Parcela construida sin división horizontal','oficial'),F('inmueble','Año de construcción',1975,'oficial',{year:1975})],[],{now});
+  assert.ok(casa.items.some(i=>/Plan general de 1985/.test(i.title)));
+  const nueva=Cn.build([...base,F('inmueble','Tipo de finca','Parcela con varios inmuebles (division horizontal)','oficial'),F('inmueble','Año de construcción',2025,'oficial',{year:2025})],[],{now});
+  assert.ok(nueva.items.some(i=>/obra nueva/.test(i.text)));
+  const rural=Cn.build([F('urbanismo','Clase de suelo','Suelo rural','modelo'),F('inmueble','Inmuebles en la parcela','4','oficial')],[],{now});
+  assert.ok(rural.items.some(i=>/no urbanizable o rural/.test(i.title)));
+});

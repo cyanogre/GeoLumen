@@ -154,7 +154,7 @@ $('help').onclick=()=>dialog('Cómo leer el mapa',[
   'Las capas autonómicas (en la Comunitat Valenciana: PATRICOVA, planeamiento, incendios e interfaz forestal) aparecen cuando el ámbito elegido las tiene.',
   'Una zona sin color puede ser falta de cobertura: no certifica ausencia de riesgo.']);
 $('privacy').onclick=()=>dialog('Fuentes y privacidad',[
-  'VeriCasa 0.7.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
+  'VeriCasa 0.8.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
   'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y censo de población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), el registro de viviendas turísticas de la Generalitat Valenciana (la referencia de la parcela y el código de municipio), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
   'Del Catastro solo se piden datos no protegidos. Nunca titulares ni valores catastrales.',
   'Las conclusiones, la vista 3D, el sol por fachada y la economía se calculan en el dispositivo. No sustituyen una tasación, un estudio técnico ni el asesoramiento fiscal.',
@@ -179,14 +179,18 @@ function resetAnalysis(){seq++;A={key:coord(point),at:{...point},started:false,r
 // y la ficha muestra el enlace al visor oficial y el botón de reintento.
 async function getJson(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||(/^\/osm/.test(url)?40000:30000));
   try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}}
-async function getText(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.text()}
+// Texto con el juego de caracteres que declara la respuesta (el Catastro sirve ISO-8859-1) y el mismo corte por tiempo.
+async function getText(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||30000);
+  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);
+    const m=/charset=([\w-]+)/i.exec(r.headers.get('content-type')||'');let dec;try{dec=new TextDecoder(m?m[1]:'utf-8')}catch{dec=new TextDecoder('utf-8')}
+    return dec.decode(await r.arrayBuffer())}finally{clearTimeout(t)}}
 const ll=p=>'lat='+p.lat.toFixed(6)+'&lon='+p.lon.toFixed(6);
 const SOURCE_NAMES={rc:'Catastro · referencia por coordenadas',catastro:'Catastro · parcela y edificios INSPIRE',dnp:'Catastro · datos no protegidos',
   inund:'MITECO · SNCZI (inundación)',sismo:'IGN · peligrosidad sísmica',ruido:'MITECO · mapas estratégicos de ruido',radon:'CSN vía SIU · potencial de radón',
-  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',osm:'OpenStreetMap · Overpass API',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',censo:'INE · Censo anual de población por sección',vut:'Generalitat Valenciana · Registro de viviendas de uso turístico',vutmun:'Generalitat Valenciana · Registro de viviendas de uso turístico',cee:'Registro de certificados energéticos',
+  plan:'SIU · planeamiento vigente',suelo:'SIU · clases de suelo',sector:'SIU · ámbitos y sectores',valores:'Catastro · mapa de valores (informe anual del mercado inmobiliario)',ponencia:'Catastro · ponencia de valores',osm:'OpenStreetMap · Overpass API',pulso:'OpenStreetMap · Overpass API (comercio y hostelería)',wiki:'Wikipedia y Wikimedia Commons · geosearch',ine:'INE · Atlas de Distribución de Renta de los Hogares',censo:'INE · Censo anual de población por sección',vut:'Generalitat Valenciana · Registro de viviendas de uso turístico',vutmun:'Generalitat Valenciana · Registro de viviendas de uso turístico',cee:'Registro de certificados energéticos',
   cv_plan:'ICV · planeamiento urbanístico',cv_patricova:'Generalitat Valenciana · PATRICOVA',cv_incendios:'ICV · incendios forestales',cv_lotup:'Generalitat Valenciana · LOTUP DA7'};
-const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['ine','censo','vut','vutmun','osm','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
-const VISOR={censo:'https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177012',vut:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',vutmun:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
+const SECTION_SOURCES={inmueble:['rc','catastro','dnp','cee','valores','ponencia'],riesgos:['inund','sismo','ruido','radon','cv_patricova','cv_incendios','cv_lotup'],entorno:['osm'],social:['ine','censo','vut','vutmun','osm','pulso','wiki'],conectividad:['osm'],urbanismo:['plan','suelo','sector','cv_plan'],economia:[]};
+const VISOR={valores:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',ponencia:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',pulso:'https://www.openstreetmap.org/',censo:'https://www.ine.es/dyngs/INEbase/operacion.htm?c=Estadistica_C&cid=1254736177012',vut:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',vutmun:'https://dadesobertes.gva.es/dataset/tur-gestur-vt',wiki:'https://es.wikipedia.org/wiki/Especial:Cercano',ine:'https://www.ine.es/componentes_inebase/ADRH_total_nacional.htm',rc:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',catastro:'https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx',dnp:'https://www.sedecatastro.gob.es/',
   inund:'https://sig.mapama.gob.es/geoportal/',sismo:'https://www.ign.es/web/ign/portal/sis-peligrosidad-sismica',ruido:'https://sig.mapama.gob.es/geoportal/',
   radon:'https://www.csn.es/mapa-del-potencial-de-radon-en-espana',plan:'https://mapas.fomento.gob.es/VisorSIU/',suelo:'https://mapas.fomento.gob.es/VisorSIU/',sector:'https://mapas.fomento.gob.es/VisorSIU/',
   osm:'https://www.openstreetmap.org/',cv_plan:'https://visor.gva.es/visor/?capas=spaicv0702_plan_clasificacion',cv_patricova:'https://visor.gva.es/visor/',cv_incendios:'https://visor.gva.es/visor/',cv_lotup:'https://visor.gva.es/visor/'};
@@ -212,6 +216,8 @@ function analyze(){
     if(!Object.values(out).some(v=>v.ok))throw Error('SNCZI sin respuesta');
     return out;
   });
+  // Ponencia de valores vigente en el punto (zona, polígono y año): explica de dónde sale el valor catastral.
+  run('ponencia',async()=>{const r=Sources.parsePonencia(await getText('/catastro/ponencia?'+ll(at)));if(!r)throw Error();return r},1);
   run('sismo',async()=>{const r=Sources.parseInfo(await getText('/info?layer=sismo&'+ll(at)));if(!r.ok)throw Error();return r});
   run('ruido',async()=>{
     // Cuatro radios por índice: la isófona más cercana y su distancia, también cuando la vivienda queda lejos.
@@ -220,7 +226,10 @@ function analyze(){
     if(![...ln,...lden].some(x=>x.ok))throw Error();return {ln,lden};
   });
   for(const k of ['radon','plan','suelo','sector'])run(k,async()=>{const r=Sources.parseIdentify(await getJson('/siu?layer='+k+'&'+ll(at)));if(!r.ok)throw Error();return r});
-  run('osm',async()=>{const j=await getJson('/osm?'+ll(at));return Object.assign(Sources.parseOsm(j,at),{social:Social.osmCounts(j,at)})},1);
+  // OpenStreetMap en dos consultas seguidas (Overpass limita las simultáneas por IP): primero los servicios
+  // cercanos, que es lo que más se necesita; después el pulso de comercio y hostelería.
+  const pulso=()=>run('pulso',async()=>{const j=await getJson('/osm?set=pulso&'+ll(at));if(!j||!Array.isArray(j.elements))throw Error();return {elements:j.elements}},1);
+  run('osm',async()=>{const j=await getJson('/osm?'+ll(at));const p=Sources.parseOsm(j,at);if(!p.ok)throw Error();return Object.assign(p,{elements:j.elements})},1).then(()=>{if(!stale())pulso()});
   // Social sensing gratuito: artículos de Wikipedia y fotos de Commons geolocalizados alrededor.
   run('ine',async()=>{const r=Social.parseIne(await getJson('/ine?'+ll(at)));if(!r)throw Error();return r},1);
   // Censo anual por sección; con el código de municipio se cuentan los pisos turísticos registrados (C. Valenciana).
@@ -258,6 +267,7 @@ async function catastro(a,id){
   if(dnp&&dnp.ok&&dnp.units){a.match=Sources.matchUnits(dnp.units,a.at.unit);if(a.match.best&&!a.unitPick){a.unitAuto=true;pickUnit(a.match.best.rc)}else loadCee(a,id,rc14)}
   else if(dnp&&dnp.ok&&dnp.unit)loadCee(a,id,dnp.unit.rc);
   loadVut(a,id,rc14);
+  loadValores(a,id);
   geom=parcels.length||parts.length?{at:a.at,rc:rc14,parcel:parcels[0]||null,parts}:null;
   drawOverlay();renderPanel();
 }
@@ -280,6 +290,22 @@ async function loadCee(a,id,rc){
   catch{if(stale())return;a.src.cee={status:'error',at:new Date()}}
   renderPanel();
 }
+/* Mapa de valores del Catastro: un municipio por petición (hasta unos MB); se guarda el último para no volver a
+   descargarlo al mover el punto dentro del mismo municipio. Fuera del territorio común (catastros forales) no existe. */
+const FORAL=['01','20','48','31'];let valoresCache=null;
+async function loadValores(a,id){
+  const d=a.raw.dnp,u=d&&d.ok&&(d.unit||(d.units||[])[0]),stale=()=>id!==seq||a!==A;
+  const del=u&&u.provinceCode,mun=u&&u.catMun;
+  if(!/^\d{2}$/.test(del||'')||!/^\d{3}$/.test(mun||''))return;
+  if(FORAL.includes(del)){a.valoresForal=true;return}
+  const key=del+mun;a.src.valores={status:'loading'};renderPanel();
+  try{
+    const geo=valoresCache&&valoresCache.key===key?valoresCache.geo:await getJson('/valores?del='+del+'&mun='+mun+'&'+ll(a.at),60000);
+    if(!geo||!Array.isArray(geo.features))throw Error();valoresCache={key,geo};
+    if(stale())return;a.raw.valores=Sources.valueZone(geo,a.at);a.src.valores={status:'ok',at:new Date()};
+  }catch{if(stale())return;a.src.valores={status:'error',at:new Date()}}
+  renderPanel();
+}
 /* Pisos turísticos registrados en la misma parcela catastral (registro abierto de la Generalitat Valenciana). */
 async function loadVut(a,id,rc14){
   const prov=provCode(a),stale=()=>id!==seq||a!==A;
@@ -299,6 +325,8 @@ async function pickUnit(rc){
 }
 
 /* ───── Hechos derivados ───── */
+// Planta del Catastro a número: «02» → 2, «BJ»/«00» → 0; sótanos, áticos sin número u otras claves → null.
+const floorNum=v=>{const t=String(v==null?'':v).trim().toUpperCase();if(/^-?\d{1,2}$/.test(t))return Math.max(0,Number(t));if(/^(BJ|BX|PB|B)$/.test(t))return 0;return null};
 const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][Math.round(n)]||String(n);
 const gfi=(svc,p)=>{try{return EntornoVC.consulta(svc,p.lat,p.lon)}catch{return ''}};
 const CLASES={SU:'Suelo urbano',SUZ:'Suelo urbanizable',SNU:'Suelo no urbanizable','SNU-C':'Suelo no urbanizable común','SNU-P':'Suelo no urbanizable protegido'};
@@ -364,6 +392,27 @@ function buildFacts(){
     f('inmueble','Valor de referencia','Consúltalo con Cl@ve en la Sede del Catastro','desconocido',{source:'Catastro · consulta con identificación',verify:'https://www.sedecatastro.gob.es/',data:{vr:true},
       note:'Lo fija el Catastro para cada inmueble. Si vas a comprar, puedes consultarlo identificándote (Cl@ve, certificado o DNI electrónico) con la referencia catastral y la fecha prevista de compra. En vivienda usada, si el precio declarado es menor, se toma como base del impuesto de transmisiones (ITP).'});
   }
+  // Mapa de valores: módulo de valor medio de la vivienda tipo de la zona, peso del suelo y ponencia vigente.
+  // Miles siempre con punto (toLocaleString no agrupa 4 cifras en español y 2000 €/m² se lee peor).
+  const eu=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  const z=r.valores;
+  if(z&&z.ok&&!z.none&&z.m2){
+    const tipo=[z.tipologia&&z.tipologia.toLowerCase()+' tipo',z.superficie&&'de '+z.superficie+' m²',z.antiguedad&&z.antiguedad+' años',z.categoria&&'calidad '+z.categoria.toLowerCase(),z.conservacion&&z.conservacion.toLowerCase()].filter(Boolean).join(', ');
+    f('inmueble','Valor medio de la vivienda en la zona',eu(z.m2)+' €/m² · '+tipo,'oficial',{source:SOURCE_NAMES.valores+(z.ejercicio?', ejercicio '+z.ejercicio:''),...S('valores'),verify:VISOR.valores,data:{vm:z.m2,zona:z.zona,year:z.ejercicio},
+      note:'Módulo de valor medio de la zona '+z.zona+(z.viviendas?' ('+eu(z.viviendas)+' viviendas)':'')+', calculado por el Catastro con las compraventas escrituradas ante notario. Es la base del valor de referencia y sirve para contrastar una tasación. No es el valor de tu vivienda: el producto tipo puede diferir en superficie, antigüedad, planta o estado.'});
+    if(z.suelo&&z.valor&&z.superficie)f('inmueble','Valor del suelo en la zona',eu(z.suelo/z.superficie)+' €/m² construido · '+Math.round(z.suelo/z.valor*100)+' % del valor de la vivienda tipo','oficial',{source:SOURCE_NAMES.valores+(z.ejercicio?', ejercicio '+z.ejercicio:''),...S('valores'),verify:VISOR.valores,data:{vs:z.suelo/z.superficie},
+      note:'Repercusión del suelo del producto tipo: lo que vale el suelo por cada metro construido. Cuanto mayor es su peso, más depende el valor de la ubicación y menos del edificio.'});
+    const mine=r.unit&&r.unit.ok&&r.unit.unit||(r.dnp&&r.dnp.ok&&r.dnp.unit),msup=mine&&mine.superficie;
+    if(msup&&/resid|vivienda/i.test(mine.uso||''))f('inmueble','Orientación de valor por superficie','≈ '+eu(Math.round(msup*z.m2/1000)*1000)+' € ('+msup+' m² × '+eu(z.m2)+' €/m²)','calculo',{source:'Cálculo de VeriCasa sobre el Catastro',data:{ov:msup*z.m2},
+      note:'Multiplicación simple del módulo de la zona por la superficie construida catastral (incluye zonas comunes). No corrige planta, estado, antigüedad ni anejos. No es una tasación ni el valor de referencia.'});
+  }else if(z&&z.ok&&z.none)f('inmueble','Valor medio de la vivienda en la zona','El punto no cae en ninguna zona del mapa de valores','desconocido',{source:SOURCE_NAMES.valores,...S('valores'),verify:VISOR.valores,note:'Puede ser suelo sin uso residencial o un ámbito sin publicar.'});
+  else if(a.valoresForal)f('inmueble','Valor medio de la vivienda en la zona','Territorio de catastro foral','desconocido',{note:'El mapa de valores del Catastro no cubre el País Vasco ni Navarra: consulta el catastro de la Diputación.'});
+  else if(failed('valores'))unavailable('inmueble','Valor medio de la vivienda en la zona','valores');
+  const po=r.ponencia;
+  if(po&&po.ok&&!po.empty){const age=po.year?now.getFullYear()-po.year:null;
+    f('inmueble','Ponencia de valores',[po.zona&&'Zona '+po.zona,po.poligono&&'polígono '+po.poligono,po.year&&'ponencia de '+po.year].filter(Boolean).join(' · '),'oficial',{source:SOURCE_NAMES.ponencia,...S('ponencia'),verify:VISOR.ponencia,data:{py:po.year},
+      note:'La ponencia fija el valor catastral (IBI, plusvalía municipal). '+(age!=null&&age>=10?'Con una ponencia de hace '+age+' años el valor catastral suele quedar muy por debajo del mercado; se actualiza con coeficientes anuales.':'')});
+  }
   let insideParcel=null,volume=0;
   if(c){
     const to=Geo.local(a.at.lat,a.at.lon);
@@ -378,7 +427,28 @@ function buildFacts(){
       const fl=mine.map(p=>p.floors).filter(v=>v!=null),max=fl.length?Math.max(...fl):null;
       f('inmueble','Partes edificadas',mine.length+' · hasta '+(max!=null?max:'?')+' plantas sobre rasante','oficial',{source:SOURCE_NAMES.catastro,...S('catastro'),data:{floors:max}});
       for(const p of mine)volume+=p.polygons.reduce((t,poly)=>t+Geo.polygonArea(poly.map(r=>r.map(to))),0)*(p.floors||0);
-      f('inmueble','Altura aproximada',max!=null?'≈ '+max*Solar.FLOOR+' m':'Sin dato','calculo',{source:'Plantas del Catastro × '+Solar.FLOOR+' m',note:'El Catastro no publica alturas.'});
+      f('inmueble','Altura aproximada',max!=null?'≈ '+max*Solar.FLOOR+' m':'Sin dato','calculo',{source:'Plantas del Catastro × '+Solar.FLOOR+' m',note:'El Catastro no publica alturas.'});      // Vistas: desde la planta del inmueble (o la última, si no se sabe), qué fachadas tienen horizonte libre.
+      const sel=r.unit&&r.unit.ok&&r.unit.unit||(r.dnp&&r.dnp.ok&&r.dnp.unit),fp=floorNum(sel&&sel.floor);
+      if(max){
+        const level=fp!=null?Math.min(fp,max-1):max-1,eye=level*Solar.FLOOR+1.6;
+        const parts=c.parts.map(p=>({polygons:p.polygons.map(poly=>poly.map(r=>r.map(to))),h:p.floors===0?0:Solar.height(p.floors),target:p.rc===c.rc14}));
+        const vw=Solar.views(parts,eye),RANGE=120;
+        if(vw.length){
+          const open=vw.filter(v=>v.open>=RANGE*0.75),mid=vw.filter(v=>v.open>=40&&v.open<RANGE*0.75),shut=vw.filter(v=>v.open<40);
+          const names=l=>l.map(v=>v.orientation).join(', ');
+          const parts2=[open.length&&'despejadas al '+names(open),mid.length&&'abiertas al '+names(mid)+' (edificios más altos a '+Math.round(Math.min(...mid.map(v=>v.open)))+'–'+Math.round(Math.max(...mid.map(v=>v.open)))+' m)',
+            shut.length&&'cerradas al '+names(shut)+' (a menos de 40 m)'].filter(Boolean);
+          // Qué hay en las direcciones libres: parques, jardines y playas de OpenStreetMap.
+          const seen=[];
+          if(r.osm&&r.osm.ok)for(const it of r.osm.items.filter(i=>['parque','playa'].includes(i.kind)&&i.distance<=(i.kind==='playa'?2500:400))){
+            const [x,y]=to([it.lon,it.lat]),az=(Math.atan2(x,y)*180/Math.PI+360)%360;
+            const face=vw.find(v=>Math.abs(((az-v.azimuth+540)%360)-180)<=45&&(v.open>=Math.min(it.distance,RANGE*0.75)));
+            if(face&&seen.length<3)seen.push((it.name||it.label)+' ('+Solar.sector(az)+', '+(it.distance>=1000?(it.distance/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' km':Math.round(it.distance)+' m')+')');
+          }
+          f('inmueble','Vistas (estimación)',parts2.join(' · ')+(seen.length?' · posible vista a '+seen.join(', '):''),'calculo',{source:'Cálculo de VeriCasa sobre los edificios del Catastro'+(seen.length?' y OpenStreetMap':''),data:{views:vw.map(v=>({o:v.orientation,m:Math.round(v.open)})),floor:level},
+            note:'Desde '+(fp!=null?'la planta '+level:'la última planta ('+level+'), porque no se conoce la del inmueble')+', a la altura de los ojos. «Despejada»: sin edificios más altos en unos '+RANGE+' m en un abanico de ±60°. Solo ve los edificios del Catastro: no tiene en cuenta relieve, árboles, toldos ni obras nuevas. Más allá de '+RANGE+' m no se comprueba.'});
+        }
+      }
     }
   }
   if(failed('catastro'))unavailable('inmueble','Geometría de parcela y edificios','catastro');
@@ -476,7 +546,7 @@ function buildFacts(){
   // Entorno y conectividad
   const osm=r.osm;let stale=0,total=0;
   if(osm&&osm.ok){
-    const limit={hospital:8000,tren:3000,bus:800,super:1200,proximidad:1200,centro:1200,parque:1200,juegos:1200,deporte:1200};
+    const limit={playa:2500,hospital:6000,tren:3000,bus:800,super:1200,proximidad:1200,centro:1200,parque:1200,juegos:1200,pipican:1200,deporte:1200};
     for(const [group,kind,label] of Sources.categories){
       const list=osm.items.filter(i=>i.kind===kind),near=list[0],R=limit[kind]||1500;
       const section=group==='transporte'?'conectividad':'entorno';
@@ -485,7 +555,7 @@ function buildFacts(){
         const in500=list.filter(i=>i.distance<=500).length,in1k=list.filter(i=>i.distance<=1000).length;
         f(section,label,(near.name||'Sin nombre')+' · '+Math.round(near.distance)+' m (≈'+Sources.walk(near.distance)+' min a pie)','colaborativo',
           {source:SOURCE_NAMES.osm,...S('osm'),verify:Sources.osmUrl(near.osm),data:{kind,d:near.distance,min:Sources.walk(near.distance),group},note:'En 500 m: '+in500+' · en 1 km: '+in1k+'. Línea recta; minutos estimados. Editado en OSM: '+(near.edited||'?')+'.'});
-      }else if(['hospital','centro','farmacia','infantil','colegio','super','proximidad','bus','tren','parque'].includes(kind))f(section,label,'Ninguno en OSM a menos de '+(R>=1000?(R/1000).toLocaleString('es-ES')+' km':R+' m'),'colaborativo',{source:SOURCE_NAMES.osm,...S('osm'),data:{kind,none:true},note:'Puede faltar en OpenStreetMap.'});
+      }else if(['hospital','centro','farmacia','infantil','colegio','super','proximidad','bus','tren','parque','pipican'].includes(kind))f(section,label,'Ninguno en OSM a menos de '+(R>=1000?(R/1000).toLocaleString('es-ES')+' km':R+' m'),'colaborativo',{source:SOURCE_NAMES.osm,...S('osm'),data:{kind,none:true},note:'Puede faltar en OpenStreetMap.'});
     }
   }else if(failed('osm')){
     const at=a.at,mapUrl='https://www.openstreetmap.org/#map=16/'+at.lat.toFixed(5)+'/'+at.lon.toFixed(5);
@@ -509,7 +579,8 @@ function buildFacts(){
   }else if(r.censo&&r.censo.empty)f('social','Población','El INE no publica datos para esta zona','desconocido',{source:SOURCE_NAMES.censo,at:s.censo.at,verify:VISOR.censo});
   if(failed('vut'))unavailable('social','Pisos turísticos en tu edificio','vut');
   // Vida de calle (social sensing con datos abiertos y colaborativos)
-  const soc=osm&&osm.ok&&osm.social,wk=r.wiki;
+  // El pulso necesita las dos consultas: sin la de comercio, una calle comercial saldría como «baja».
+  const soc=osm&&osm.ok&&r.pulso?Social.osmCounts({elements:[...(osm.elements||[]),...r.pulso.elements]},a.at):null,wk=r.wiki;
   if(soc||wk){
     const read=Social.read(soc||null,wk&&wk.wp,wk&&wk.commons),at=a.at;
     const near='https://es.wikipedia.org/wiki/Especial:Cercano#/coord/'+at.lat.toFixed(5)+','+at.lon.toFixed(5);
@@ -537,6 +608,9 @@ function buildFacts(){
   if(e.price){
     const est=Economia.estimate(e);
     f('economia','Precio de compra',Economia.euro(est.price),'supuesto',{source:'Introducido por ti'});
+    if(est.perM2&&z&&z.m2){const dif=Math.round((est.perM2/z.m2-1)*100);
+      f('economia','Precio frente al valor medio de la zona',(dif>0?'+':'')+dif+' % ('+Economia.euro(est.perM2)+'/m² frente a '+eu(z.m2)+' €/m²)','calculo',{source:'Cálculo de VeriCasa sobre el mapa de valores del Catastro',data:{dz:dif},
+        note:'Compara tu precio por m² con el módulo de la vivienda tipo de la zona. Una diferencia grande puede explicarse por el estado, la planta, las vistas o los anejos: úsalo para preguntar, no como veredicto.'})}
     if(est.perM2)f('economia','Precio por m² construido',Economia.euro(est.perM2)+'/m²','calculo',{source:'Precio ÷ superficie '+(e.surfaceFrom||'introducida'),note:'Con superficie catastral construida; no es la útil.'});
     f('economia','Impuestos de compra',Economia.euro(est.taxes)+' ('+est.taxName+')','supuesto',{source:'Tipo editable',note:e.isNew?'Vivienda nueva: IVA y AJD autonómico.':'Segunda mano: ITP autonómico. Tramos y bonificaciones no aplicados.'});
     f('economia','Notaría, registro, gestoría y tasación',Economia.euro(est.fees),'supuesto',{source:'Valores por defecto editables',note:'Desde 2019 los gastos de la escritura de hipoteca los paga la entidad, salvo la tasación.'});
@@ -553,7 +627,7 @@ function buildFacts(){
   const warnings=Facts.checks({rcCarto:carto,rcCoord:rc&&rc.ok?rc.rc:'',insideParcel,cartoName:carto?(a.at.unit&&a.at.unit.number?a.at.unit.number:String(a.at.name).split(' · ')[0]):'',
     dnpNumber:unit&&unit.unit.number,singleUnit:!!(dnp&&dnp.unit&&!r.unit&&/sin divisi/i.test(dnp.finca&&dnp.finca.type||'')),
     dnpSurface:dnp&&dnp.unit&&dnp.unit.superficie,volumeSurface:volume,foral:!rc||rc.ok?'':foral,
-    planYear,now,osmTotal:total,osmStale:stale,failed:notes});
+    planYear:Conclusiones.planMatters(F,now)?planYear:null,now,osmTotal:total,osmStale:stale,failed:notes});
   // Identificador estable de cada dato para la selección del informe.
   const seen={};for(const x of F){const k=x.section+'|'+x.label;seen[k]=(seen[k]||0)+1;x.id=k+(seen[k]>1?'#'+seen[k]:'')}
   return {facts:F,warnings};
@@ -624,9 +698,23 @@ function keyCard(facts){
   box.append(el('div',{class:'kgrid'},
     el('div',{class:'kblock'},el('span',{class:'klabel'},'Superficie'),el('p',{class:'kbig'},sup?sup.value:'—'),el('p',{class:'knote'},uso?uso.value:'')),
     el('div',{class:'kblock'},el('span',{class:'klabel'},'Construido en'),el('p',{class:'kbig'},year?String(year.value):'—'),el('p',{class:'knote'},year?(new Date().getFullYear()-Number(year.value))+' años':''))));
+  const vm=dataOf('vm'),ov=dataOf('ov'),vs=dataOf('vs');
+  box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Valor de mercado de la zona'),
+    el('p',{class:'kbig'},vm?vm.value.split(' · ')[0]:loadingKeys(['valores','dnp']).length?'…':'—'),
+    el('p',{class:'knote'},vm?'Vivienda tipo de la zona '+vm.data.zona+' según el Catastro'+(vm.data.year?' (ejercicio '+vm.data.year+')':'')+'. '+(vs?'Suelo: '+vs.value.split(' · ')[1]+'. ':'')+(ov?'Para tu superficie: '+ov.value+'. No es una tasación.':''):A.valoresForal?'En territorio de catastro foral el mapa de valores lo publica la Diputación.':A.src.valores&&A.src.valores.status==='error'?'El Catastro no ha respondido: consulta el mapa de valores en la Sede.':'Mapa de valores del Catastro: aparece cuando se identifica el inmueble.')));
   if(vc||vr)box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Valor catastral y de referencia'),
     el('p',{class:'kval'},'El valor catastral es privado: pide al vendedor el recibo del IBI. El de referencia, base mínima del ITP, lo puedes consultar tú con Cl@ve.'),
     link('Sede del Catastro ↗','https://www.sedecatastro.gob.es/')));
+  // A pie de casa: lo más cercano de cada servicio básico (OpenStreetMap), en minutos andando.
+  const KEYS=[['colegio','Colegio'],['infantil','Escuela infantil'],['centro','Centro de salud'],['hospital','Hospital'],['farmacia','Farmacia'],['super','Supermercado'],['bus','Bus'],['tren','Metro o tren'],['parque','Parque'],['pipican','Pipicán'],['playa','Playa']];
+  const near=KEYS.map(([k,t])=>{const f=facts.find(x=>x.data&&x.data.kind===k&&x.data.d!=null);return f?{t,f}:null}).filter(Boolean);
+  const osmState=A.src.osm&&A.src.osm.status;
+  box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'A pie de casa'),
+    near.length?el('ul',{class:'walk'},...near.map(({t,f})=>el('li',{},el('span',{class:'wk'},t),el('span',{class:'wv'},(f.data.d>=1000?(f.data.d/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' km':Math.round(f.data.d)+' m')+' · '+f.data.min+' min')))):
+      el('p',{class:'kval muted'},osmState==='loading'?'Consultando OpenStreetMap…':osmState==='error'?'OpenStreetMap no ha respondido: reinténtalo en la pestaña Entorno.':'Aparece al analizar un punto.'),
+    near.length?el('p',{class:'knote'},'Distancia en línea recta y minutos estimados a pie. Fuente colaborativa (OpenStreetMap).'):null));
+  const vw=by('Vistas (estimación)');
+  if(vw)box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Vistas'),el('p',{class:'kval'},vw.value.charAt(0).toUpperCase()+vw.value.slice(1)),el('p',{class:'knote'},'Estimación con los volúmenes del Catastro desde la planta '+vw.data.floor+'. No ve árboles ni relieve.')));
   box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Riesgos, uno por uno'),riskTable(facts),
     el('p',{class:'knote'},'«Bajo» significa que el mapa oficial no marca el punto, no que el riesgo sea nulo. «Sin dato»: no hay fuente o no ha respondido.')));
   return box;
@@ -767,7 +855,8 @@ function renderPanel(){
     const misc=of('entorno').filter(f=>!Sources.categories.some(c=>f.label.startsWith(c[2])));
     const i=el('input',{type:'checkbox',checked:show.pois});i.onchange=()=>{show.pois=i.checked;drawOverlay()};
     const retry=A.src.osm&&A.src.osm.status==='error'?button('Reintentar OpenStreetMap',()=>{A.src.osm={status:'loading'};const a=A,id=seq;renderPanel();
-      getJson('/osm?'+ll(a.at)).then(j=>{if(id!==seq||a!==A)return;a.raw.osm=Object.assign(Sources.parseOsm(j,a.at),{social:Social.osmCounts(j,a.at)});a.src.osm={status:'ok',at:new Date()};renderPanel();drawOverlay()})
+      getJson('/osm?'+ll(a.at)).then(j=>{if(id!==seq||a!==A)return;const p=Sources.parseOsm(j,a.at);if(!p.ok)throw Error();a.raw.osm=Object.assign(p,{elements:j.elements});a.src.osm={status:'ok',at:new Date()};renderPanel();drawOverlay();
+        return getJson('/osm?set=pulso&'+ll(a.at)).then(k=>{if(id!==seq||a!==A||!k||!Array.isArray(k.elements))return;a.raw.pulso={elements:k.elements};a.src.pulso={status:'ok',at:new Date()};renderPanel()},()=>{})})
       .catch(()=>{if(id!==seq||a!==A)return;a.src.osm={status:'error',at:new Date()};renderPanel()})},'soft'):null;
     body.push(el('div',{class:'card'},el('h3',{},'Servicios cercanos'),factList(misc),...groups,scanning(['osm']),retry,
       el('div',{class:'toggles'},el('label',{class:'switch'},i,'Mostrar en el mapa')),
