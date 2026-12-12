@@ -77,7 +77,7 @@ const rcJson=(rc,lat,lon)=>JSON.stringify({Consulta_RCCOORResult:{control:{cucoo
   assert.match(t,/Verificación de los datos/);assert.match(t,/Conclusiones/);
   assert.match(t,/Dentro de una zona inundable/);assert.match(t,/Peligrosidad sísmica VII/);assert.match(t,/peligrosidad sísmica VII/,'las siglas y romanos no se pasan a minúsculas');
   assert.doesNotMatch(t,/Plan general de 1985/,'un piso en suelo urbano no recibe el aviso de planeamiento');assert.match(t,/no calado ni daño/,'la lámina no se presenta como calado');
-  assert.doesNotMatch(t,/planeamiento general vigente es de 1985/,'tampoco en avisos');assert.match(t,/Valor de mercado de la zona/);assert.match(t,/2\.000 €\/m²/);assert.match(t,/A pie de casa/);
+  assert.doesNotMatch(t,/planeamiento general vigente es de 1985/,'tampoco en avisos');assert.match(t,/Valor de mercado de la zona/);assert.match(t,/2\.000 €\/m²/);assert.match(t,/A pie de casa/);assert.match(t,/Qué revisar por ser de 1975/);assert.match(t,/REBT de 2002/);assert.match(t,/NCSE-94/);assert.match(t,/Posible cemento aluminoso/);assert.match(t,/Posible amianto/);assert.match(t,/Informe de Evaluación del Edificio/);assert.match(t,/Revisiones típicas de un edificio de 1975/);
   if(shots)await page.locator('#panel').screenshot({path:path.join(shots,'resumen.png')});
   // 2. Inmueble: datos DNPRC, enlace oficial; la geometría sobre la ortofoto es opcional.
   await tabTo('inmueble');t=await panel();

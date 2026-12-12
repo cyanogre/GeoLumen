@@ -69,9 +69,9 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("application/json", "UTF-8", 503, "Unavailable", null,
             new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
     }
-    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.8 (+https://github.com/cyanogre/GeoLumen)";
+    private static final String UA = "Mozilla/5.0 (Linux; Android) VeriCasa/0.9 (+https://github.com/cyanogre/GeoLumen)";
     /** Overpass y Wikimedia exigen un agente propio y descriptivo: rechazan (406) los que imitan a un navegador. */
-    private static final String BOT_UA = "VeriCasa/0.8 (app Android; +https://github.com/cyanogre/GeoLumen)";
+    private static final String BOT_UA = "VeriCasa/0.9 (app Android; +https://github.com/cyanogre/GeoLumen)";
     private static String agent(String url) {
         String h = Uri.parse(url).getHost();
         if (h == null) return UA;
@@ -586,7 +586,7 @@ public final class MainActivity extends Activity {
                     case "/ui.css": mime="text/css"; break;
                     case "/geo.js": case "/app.js": case "/catastro.js": case "/solar.js": case "/view3d.js":
                     case "/sources.js": case "/facts.js": case "/economia.js": case "/pdf.js": case "/informe.js":
-                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js": case "/social.js":
+                    case "/conclusiones.js": case "/regiones.js": case "/entorno.js": case "/social.js": case "/epocas.js":
                         mime="application/javascript"; break;
                     default: return failed();
                 }

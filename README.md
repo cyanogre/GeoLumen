@@ -2,6 +2,23 @@
 
 Visor Android de cartografía pública para explorar el entorno de una vivienda en España. La versión 0.6.0 pone arriba lo que mira quien compra (certificado energético, superficie, año, valor catastral y de referencia, y cada riesgo por separado), elige el piso correcto dentro de la manzana, describe quién vive en el barrio con la estadística oficial del INE y estrena una estética propia. El proyecto vive en GeoLumen.
 
+## Novedades de 0.9.0
+
+- **Qué revisar por la época de construcción** (`epocas.js`). A partir del año del Catastro se listan las taras típicas de cada periodo, cada una con su norma o la patología documentada:
+  - estructura tradicional (anterior a la Instrucción de 1939);
+  - cemento aluminoso en viguetas (años 50 a 1977; la EH-68 exigía justificarlo y la EP-77 lo prohibió en pretensado);
+  - corrosión de armaduras en balcones y frentes de forjado (1950-1990);
+  - amianto o fibrocemento (prohibido desde diciembre de 2002; censo municipal según la Ley 7/2022);
+  - tuberías de plomo (hasta los años 70; RD 3/2023);
+  - electricidad sin toma de tierra (antes del REBT de 1973) o sin el diferencial del REBT de 2002;
+  - aislamiento térmico (NBE-CT-79 y CTE de 2006);
+  - aislamiento acústico (NBE-CA-81/88 y DB-HR de 2009);
+  - norma sismorresistente (PGS-1 de 1968 y NCSE-94), solo en zonas de intensidad VI o VII y superior;
+  - radón (DB HS6, 2019), solo con potencial alto;
+  - Informe de Evaluación del Edificio en vivienda colectiva de más de 50 años (Ley 8/2013).
+
+  Aparece en «Lo importante», en Inmueble y en las conclusiones. Recuerda que una reforma integral puede haber resuelto parte y que no sustituye a una inspección técnica.
+
 ## Novedades de 0.8.0
 
 - **Mapa de valores del Catastro.** Muestra el valor medio de la vivienda tipo de la zona (€/m²), su descripción (tipología, superficie, antigüedad, calidad y estado) y el valor del suelo, con su repercusión y su peso en el valor total. Sale del informe anual del mercado inmobiliario, el mismo GeoJSON que usa el visor de la Sede (`SECDameGeoJSON.aspx`, con los códigos de delegación y municipio del Catastro y un punto en UTM). Se pide el año en curso y, si aún no está publicado, el anterior. La zona que contiene el punto se elige en la página, y el último municipio queda en caché. También se calcula una orientación de valor (superficie × módulo) y, si introduces un precio, cuánto se aparta del módulo de la zona. Nada de esto es una tasación, y la app lo dice. Los territorios forales no están cubiertos.

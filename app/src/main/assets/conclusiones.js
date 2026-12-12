@@ -46,8 +46,9 @@ const Conclusiones=(()=>{
     const y=year&&Number(d(year).year||year.value);
     if(y){
       const age=now.getFullYear()-y;
-      if(y<1979)add('inmueble','atencion','Edificio anterior a la primera norma térmica','Construido en '+y+' (≈'+age+' años), antes de la NBE-CT-79. Es habitual que la envolvente tenga poco aislamiento: pide el certificado de eficiencia energética y la Inspección Técnica del Edificio si el municipio la exige.');
-      else if(y<2007)add('inmueble','neutro','Construido antes del Código Técnico','Año '+y+': posterior a la NBE-CT-79 y anterior al CTE de 2006, que endureció aislamiento, accesibilidad y seguridad. Revisa el certificado energético.');
+      const era=F.filter(f=>d(f).epoca),hot=era.filter(f=>d(f).tone==='atencion').map(f=>lower(f.label.replace('Por su época · ','')));
+      if(hot.length)add('inmueble','atencion','Revisiones típicas de un edificio de '+y,'Por las normas vigentes al construirse (≈'+age+' años), conviene comprobar: '+hot.join('; ')+'. Una reforma integral puede haber resuelto parte; lo confirma una inspección técnica.');
+      else if(y<2007)add('inmueble','neutro','Construido antes del Código Técnico','Año '+y+': anterior al CTE de 2006, que endureció aislamiento, acústica y seguridad. Revisa el certificado energético.');
       else add('inmueble','favorable','Edificio posterior al Código Técnico','Año '+y+': proyectado ya con el Código Técnico de la Edificación (2006), con exigencias actuales de aislamiento y seguridad.');
     }
     const sun=starts(F,'Sol directo · fachada');

@@ -154,7 +154,7 @@ $('help').onclick=()=>dialog('Cómo leer el mapa',[
   'Las capas autonómicas (en la Comunitat Valenciana: PATRICOVA, planeamiento, incendios e interfaz forestal) aparecen cuando el ámbito elegido las tiene.',
   'Una zona sin color puede ser falta de cobertura: no certifica ausencia de riesgo.']);
 $('privacy').onclick=()=>dialog('Fuentes y privacidad',[
-  'VeriCasa 0.8.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
+  'VeriCasa 0.9.0 · App independiente de consulta cartográfica en España. No pertenece a ningún organismo.',
   'Las búsquedas se envían a CartoCiudad (IGN). Al analizar un punto se envían sus coordenadas o su referencia a: Catastro, MITECO (SNCZI y ruido), IGN (sismicidad), Ministerio de Vivienda (SIU), INE (renta y censo de población de la sección censal), los registros abiertos de certificados energéticos de la Comunitat Valenciana y de Cataluña (solo la referencia del inmueble), el registro de viviendas turísticas de la Generalitat Valenciana (la referencia de la parcela y el código de municipio), Overpass API (OpenStreetMap), Wikipedia y Wikimedia Commons (lugares y fotos cercanos, sin cuenta ni clave) y, en la Comunitat Valenciana, al Institut Cartogràfic Valencià.',
   'Del Catastro solo se piden datos no protegidos. Nunca titulares ni valores catastrales.',
   'Las conclusiones, la vista 3D, el sol por fachada y la economía se calculan en el dispositivo. No sustituyen una tasación, un estudio técnico ni el asesoramiento fiscal.',
@@ -622,6 +622,14 @@ function buildFacts(){
     if(est.effort!=null)f('economia','Esfuerzo sobre ingresos netos',Math.round(est.effort*100)+' %','calculo',{source:'Cuota ÷ ingresos introducidos',data:{effort:est.effort}});
     for(const w of est.warnings)notes.push({section:'economia',text:w,severity:'aviso'});
   }
+  // Qué revisar por la época de construcción: normas con fecha (BOE) y patologías típicas de cada periodo.
+  {const yf=F.find(x=>x.label==='Año de construcción'),y=yf&&Number(yf.data&&yf.data.year||yf.value);
+    if(y){const sis=F.find(x=>x.label==='Peligrosidad sísmica'),rad=F.find(x=>x.label==='Potencial de radón');
+      const piso=!!F.find(x=>x.label==='Inmuebles en la parcela')||F.some(x=>x.label==='Tipo de finca'&&/divisi[oó]n horizontal/i.test(x.value)&&!/sin divisi/i.test(x.value));
+      for(const c of Epocas.checks(y,{now,int:sis&&sis.data&&sis.data.int,radonMax:rad&&rad.data&&rad.data.max,piso}))
+        f('inmueble','Por su época · '+c.title,c.check,'calculo',{source:'Normativa de edificación por año de construcción (BOE)',data:{epoca:c.key,tone:c.tone,year:y},
+          note:c.why+' El año del Catastro puede ser el de una reforma integral: si la hubo, parte de esto puede estar resuelto. No es una inspección: confirma con un técnico.'});
+    }}
   if(carto&&rc&&rc.ok&&carto.slice(0,14)!==rc.rc)for(const x of F)if(x.section==='inmueble'&&x.level!=='calculo'||x.section==='inmueble'&&/Sol directo|Antigüedad|Altura/.test(x.label))
     x.note='⚠ Depende de la referencia '+carto.slice(0,14)+', en conflicto con la posición. '+x.note;
   const warnings=Facts.checks({rcCarto:carto,rcCoord:rc&&rc.ok?rc.rc:'',insideParcel,cartoName:carto?(a.at.unit&&a.at.unit.number?a.at.unit.number:String(a.at.name).split(' · ')[0]):'',
@@ -715,6 +723,12 @@ function keyCard(facts){
     near.length?el('p',{class:'knote'},'Distancia en línea recta y minutos estimados a pie. Fuente colaborativa (OpenStreetMap).'):null));
   const vw=by('Vistas (estimación)');
   if(vw)box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Vistas'),el('p',{class:'kval'},vw.value.charAt(0).toUpperCase()+vw.value.slice(1)),el('p',{class:'knote'},'Estimación con los volúmenes del Catastro desde la planta '+vw.data.floor+'. No ve árboles ni relieve.')));
+  const ep=facts.filter(f=>f.data&&f.data.epoca);
+  if(ep.length){const yr=ep[0].data.year,main=ep.filter(f=>f.data.tone==='atencion'),rest=ep.filter(f=>f.data.tone!=='atencion');
+    box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Qué revisar por ser de '+yr),
+      el('ul',{class:'era'},...main.map(f=>el('li',{},el('b',{},f.label.replace('Por su época · ','')),el('span',{},f.value)))),
+      rest.length?el('p',{class:'knote'},'También: '+rest.map(f=>f.label.replace('Por su época · ','').split(' ').map(w=>/[A-Z0-9]{2,}/.test(w)?w:w.toLowerCase()).join(' ')).join(' · ')+'. Detalle en Inmueble.'):null,
+      el('p',{class:'knote'},'Según las normas vigentes cuando se construyó. Una reforma integral puede haber resuelto parte; no sustituye a una inspección técnica.')))}
   box.append(el('div',{class:'kblock'},el('span',{class:'klabel'},'Riesgos, uno por uno'),riskTable(facts),
     el('p',{class:'knote'},'«Bajo» significa que el mapa oficial no marca el punto, no que el riesgo sea nulo. «Sin dato»: no hay fuente o no ha respondido.')));
   return box;
