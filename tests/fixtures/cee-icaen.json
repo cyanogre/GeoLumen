@@ -1,0 +1,29 @@
+[
+ {
+  "referencia_cadastral": "0000003CC0000C0001AB",
+  "qualificaci_de_consum_d": "G",
+  "energia_prim_ria_no_renovable": "410.2",
+  "qualificacio_d_emissions": "G",
+  "emissions_de_co2": "90.1",
+  "data_entrada": "2023-06-01T00:00:00.000",
+  "us_edifici": "Habitatge individual en bloc d'habitatges"
+ },
+ {
+  "referencia_cadastral": "0000003CC0000C0002BC",
+  "qualificaci_de_consum_d": "D",
+  "energia_prim_ria_no_renovable": "150",
+  "qualificacio_d_emissions": "D",
+  "emissions_de_co2": "30",
+  "data_entrada": "2019-01-15T00:00:00.000",
+  "us_edifici": "Habitatge individual en bloc d'habitatges"
+ },
+ {
+  "referencia_cadastral": "0000003CC0000C0002BC",
+  "qualificaci_de_consum_d": "E",
+  "energia_prim_ria_no_renovable": "170",
+  "qualificacio_d_emissions": "E",
+  "emissions_de_co2": "34",
+  "data_entrada": "2012-01-15T00:00:00.000",
+  "us_edifici": "Habitatge individual en bloc d'habitatges"
+ }
+]

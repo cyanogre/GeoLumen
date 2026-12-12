@@ -1,0 +1,5 @@
+Results for FeatureType 'https://www.ign.es/wms-inspire/geofisica:HazardArea2015.Int475':
+--------------------------------------------
+int0475 = 7
+the_geom = [GEOMETRY (Polygon) with 750 points]
+--------------------------------------------

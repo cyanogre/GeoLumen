@@ -1,0 +1,101 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -2.9099999999999997,
+       40.09
+      ],
+      [
+       -2.89,
+       40.09
+      ],
+      [
+       -2.89,
+       40.11
+      ],
+      [
+       -2.9099999999999997,
+       40.11
+      ],
+      [
+       -2.9099999999999997,
+       40.09
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "zona_valor": "R99",
+    "ejercicio": 2025,
+    "num_inmuebles_uso_v": 10,
+    "Ptipo1": {
+     "tipologia": "Vivienda colectiva",
+     "categoria": "Media",
+     "antiguedad": 40,
+     "conservacion": "Normal",
+     "superficie": 100.0,
+     "superficie_suelo": 0.0,
+     "val_suelo": 120000.0,
+     "val_construccion_pt": 80000.0,
+     "val_catastral": 60000.0,
+     "val_tipo": 200000.0,
+     "val_tipo_m2": 9999.0
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -3.005,
+       39.995
+      ],
+      [
+       -2.995,
+       39.995
+      ],
+      [
+       -2.995,
+       40.005
+      ],
+      [
+       -3.005,
+       40.005
+      ],
+      [
+       -3.005,
+       39.995
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "zona_valor": "R12",
+    "ejercicio": 2025,
+    "num_inmuebles_uso_v": 1234,
+    "Ptipo1": {
+     "tipologia": "Vivienda colectiva",
+     "categoria": "Media",
+     "antiguedad": 40,
+     "conservacion": "Normal",
+     "superficie": 100.0,
+     "superficie_suelo": 0.0,
+     "val_suelo": 120000.0,
+     "val_construccion_pt": 80000.0,
+     "val_catastral": 60000.0,
+     "val_tipo": 200000.0,
+     "val_tipo_m2": 2000.0
+    }
+   }
+  }
+ ]
+}

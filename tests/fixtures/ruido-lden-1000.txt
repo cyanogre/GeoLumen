@@ -1,0 +1,12 @@
+Results for FeatureType 'workspaces/evaluacionambiental:mer_carretera_lden':
+--------------------------------------------
+tipo_emiso = Viario
+sourceiden = SINTETICA_A-0
+lden = 55
+shape = [GEOMETRY (MultiLineString) with 40 points]
+--------------------------------------------
+tipo_emiso = Viario
+sourceiden = SINTETICA_A-0
+lden = 60
+shape = [GEOMETRY (MultiLineString) with 40 points]
+--------------------------------------------

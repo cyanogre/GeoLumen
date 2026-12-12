@@ -1,0 +1,6 @@
+GetFeatureInfo results:
+
+Layer 'Incendios'
+  Feature 7: 
+    anyo = '2012'
+    paraje = 'INCENDIO SINTÉTICO'

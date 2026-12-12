@@ -1,0 +1,326 @@
+{
+ "consulta_dnprcResult": {
+  "control": {
+   "cudnp": 9
+  },
+  "lrcdnp": {
+   "rcdnp": [
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0001",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "1"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "01",
+          "pu": "01"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "90",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0002",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "1"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "01",
+          "pu": "02"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "95",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0003",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "1"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "02",
+          "pu": "06"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "88",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0004",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "3"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "01",
+          "pu": "04"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "131",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0005",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "3"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "02",
+          "pu": "06"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "109",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0006",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "3"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "00",
+          "pu": "06"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Comercial",
+      "sfc": "159",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0007",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "CL",
+          "nv": "FICTICIA",
+          "pnp": "3"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "02",
+          "pu": "05"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "150",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0008",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "AV",
+          "nv": "INVENTADA",
+          "pnp": "12"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "01",
+          "pu": "06"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Residencial",
+      "sfc": "100",
+      "ant": "2000"
+     }
+    },
+    {
+     "rc": {
+      "pc1": "0000002",
+      "pc2": "BB0000B",
+      "car": "0009",
+      "cc1": "X",
+      "cc2": "Y"
+     },
+     "dt": {
+      "np": "MADRID",
+      "nm": "PUEBLO DE PRUEBA",
+      "locs": {
+       "lous": {
+        "lourb": {
+         "dir": {
+          "tv": "AV",
+          "nv": "INVENTADA",
+          "pnp": "12"
+         },
+         "loint": {
+          "es": "1",
+          "pt": "00",
+          "pu": "01"
+         },
+         "dp": "28999"
+        }
+       }
+      }
+     },
+     "debi": {
+      "luso": "Oficinas",
+      "sfc": "179",
+      "ant": "2000"
+     }
+    }
+   ]
+  }
+ }
+}

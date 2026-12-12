@@ -1,0 +1,23 @@
+{
+ "success": true,
+ "result": {
+  "total": 3,
+  "records": [
+   {
+    "ref_catastral": "0000002BB0000B0001AA",
+    "fecha_alta": "01/01/2024",
+    "plazas_totales": "4"
+   },
+   {
+    "ref_catastral": "0000002BB0000B0002BB",
+    "fecha_alta": "02/02/2024",
+    "plazas_totales": "6"
+   },
+   {
+    "ref_catastral": "0000002BB0000B0003CC",
+    "fecha_alta": "03/03/2025",
+    "plazas_totales": "2"
+   }
+  ]
+ }
+}
